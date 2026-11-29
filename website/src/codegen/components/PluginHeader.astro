@@ -121,3 +121,159 @@ const bodyHtml = bodyMarkdown ? await renderMarkdown(bodyMarkdown) : undefined;
 )}
 
 {bodyHtml && <div class="plugin-api-docs" set:html={bodyHtml} />}
+
+<style>
+  .plugin-api-docs :global(pre.astro-code) {
+    margin: 1rem 0;
+    padding: 0.875rem 1rem;
+    overflow-x: auto;
+    border: 1px solid var(--color-fd-border);
+    border-radius: 0.75rem;
+    background: var(--color-fd-card);
+    font-size: 0.8125rem;
+    line-height: 1.42857;
+  }
+
+  .plugin-api-docs :global(pre.astro-code),
+  .plugin-api-docs :global(pre.astro-code span) {
+    color: var(--shiki-light);
+  }
+
+  :global(.dark) .plugin-api-docs :global(pre.astro-code),
+  :global(.dark) .plugin-api-docs :global(pre.astro-code span) {
+    color: var(--shiki-dark);
+  }
+
+  .plugin-api-docs :global(summary) {
+    cursor: pointer;
+  }
+
+  .plugin-api-docs :global(.code-tabs[data-code-tabs-ready]) {
+    margin: 1rem 0;
+    overflow: hidden;
+    border: 1px solid var(--color-fd-border);
+    border-radius: 0.75rem;
+    background: var(--color-fd-card);
+  }
+
+  .plugin-api-docs :global(.code-tabs[data-code-tabs-ready] .code-tab-label) {
+    display: none;
+  }
+
+  .plugin-api-docs :global(.code-tabs-list) {
+    display: flex;
+    overflow-x: auto;
+  }
+
+  .plugin-api-docs :global(.code-tabs-list button) {
+    margin-bottom: -1px;
+    padding: 0.65rem 0.9rem;
+    cursor: pointer;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--color-fd-muted-foreground);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .plugin-api-docs :global(.code-tabs-list button:hover) {
+    color: var(--color-fd-foreground);
+  }
+
+  .plugin-api-docs :global(.code-tabs-list button[aria-selected='true']) {
+    border-bottom-color: var(--color-blue-500);
+    color: var(--color-fd-foreground);
+  }
+
+  .plugin-api-docs :global(.code-tabs-list button:focus-visible) {
+    outline: 2px solid var(--color-blue-500);
+    outline-offset: -3px;
+  }
+
+  .plugin-api-docs :global(.code-tabs[data-code-tabs-ready] .code-tab > pre.astro-code) {
+    margin: 0 -1px -1px;
+    border: 0;
+    border-radius: 0 0 0.75rem 0.75rem;
+    background: var(--color-fd-card);
+  }
+
+  :global(.dark)
+    .plugin-api-docs
+    :global(.code-tabs[data-code-tabs-ready] .code-tab > pre.astro-code) {
+    background: var(--color-fd-secondary);
+  }
+</style>
+
+<script>
+  // Turns each [data-code-tabs] group into a tablist; without JS the labels and
+  // code blocks stay stacked because the styles above key off data-code-tabs-ready.
+  let codeTabsGroupCount = 0;
+
+  document.querySelectorAll<HTMLElement>('[data-code-tabs]').forEach((group): void => {
+    if (group.dataset.codeTabsReady) {
+      return;
+    }
+    const panels = [...group.querySelectorAll<HTMLElement>(':scope > .code-tab')];
+    if (panels.length === 0) {
+      return;
+    }
+    group.dataset.codeTabsReady = 'true';
+    const groupId = `code-tabs-${codeTabsGroupCount++}`;
+
+    const tablist = document.createElement('div');
+    tablist.className = 'code-tabs-list';
+    tablist.setAttribute('role', 'tablist');
+
+    const tabs = panels.map((panel, index): HTMLButtonElement => {
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.setAttribute('role', 'tab');
+      tab.id = `${groupId}-tab-${index}`;
+      tab.setAttribute('aria-controls', `${groupId}-panel-${index}`);
+      tab.textContent = panel.querySelector(':scope > .code-tab-label')?.textContent ?? '';
+      panel.id = `${groupId}-panel-${index}`;
+      panel.setAttribute('role', 'tabpanel');
+      panel.tabIndex = 0;
+      panel.setAttribute('aria-labelledby', tab.id);
+      tablist.append(tab);
+      return tab;
+    });
+
+    const select = ({ focus, selectedIndex }: { focus: boolean; selectedIndex: number }): void => {
+      tabs.forEach((tab, index): void => {
+        const selected = index === selectedIndex;
+        tab.setAttribute('aria-selected', String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        panels[index].hidden = !selected;
+      });
+      if (focus) {
+        tabs[selectedIndex].focus();
+      }
+    };
+
+    tabs.forEach((tab, index): void => {
+      tab.addEventListener('click', (): void => {
+        select({ focus: false, selectedIndex: index });
+      });
+      tab.addEventListener('keydown', (event): void => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+          return;
+        }
+        event.preventDefault();
+        const selectedIndex =
+          event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? tabs.length - 1
+              : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        select({ focus: true, selectedIndex });
+      });
+    });
+
+    group.prepend(tablist);
+    select({ focus: false, selectedIndex: 0 });
+  });
+</script>
