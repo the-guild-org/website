@@ -119,14 +119,21 @@ jobs:
           key: indexnow-manifest-${{ github.run_id }}-${{ github.run_attempt }}
 
       # One comment per pull request, updated on every push (the marker finds it).
+      # It links the pages the pull request adds or changes; if listing them
+      # fails, the comment still goes out with the preview url alone.
       - name: comment the preview url on the pull request
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           URL: ${{ steps.deploy.outputs.alias }}
+          BASE: origin/${{ github.base_ref }}
         run: |
           body="$(printf '<!--- website_deployment --->\n### 💻 Website Preview\n\nThe latest changes are available as preview in: [%s](%s)' "$URL" "$URL")"
+          pages="$(node website/scripts/preview-urls.ts "$URL" "$BASE" || true)"
+          if [ -n "$pages" ]; then
+            body="$(printf '%s\n\n%s' "$body" "$pages")"
+          fi
           existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!--- website_deployment --->"))) | .id' | head -1)
           if [ -n "$existing" ]; then
