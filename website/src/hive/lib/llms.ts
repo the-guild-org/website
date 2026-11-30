@@ -58,6 +58,11 @@ const overview = () => {
       'GraphQL Federation that runs on AWS or anywhere else, compared with AppSync Merged APIs.',
     ),
     page(
+      '/alternatives/hasura',
+      'Hive as a Hasura alternative',
+      'Federation in front of services you own; Hasura can stay as a subgraph while you migrate piece by piece.',
+    ),
+    page(
       '/federation-support',
       'Apollo Federation v1 and v2 support',
       'Which Federation directives Hive composes and serves.',
