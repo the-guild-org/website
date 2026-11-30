@@ -1,0 +1,501 @@
+---
+import BaseHead from '~hive/components/BaseHead.astro';
+import ExploreMainProductCards from '~hive/components/ExploreMainProductCards.astro';
+import FrequentlyAskedQuestions from '~hive/components/FrequentlyAskedQuestions.astro';
+import GetYourAPIGameRightSection from '~hive/components/GetYourAPIGameRightSection.astro';
+import GraphOSRouterMigrationSection from '~hive/components/landing-pages/GraphOSRouterMigrationSection.astro';
+import SiteFooter from '~hive/components/SiteFooter.astro';
+import SiteNavigation from '~hive/components/SiteNavigation.astro';
+import { withBase } from '~hive/lib/base-path';
+import '~hive/styles/global.css';
+
+interface ComparisonRow {
+  apollo: string;
+  feature: string;
+  hive: string;
+}
+
+const comparisonRows: ComparisonRow[] = [
+  {
+    feature: 'Supergraph output',
+    hive: 'Standard Supergraph SDL, produced by our own MIT-licensed composition',
+    apollo: "Standard Supergraph SDL, produced by Rover's composition step",
+  },
+  {
+    feature: 'Composition license',
+    hive: 'MIT - free to embed, modify, and redistribute (federation-composition)',
+    apollo: 'Elastic License v2 (source-available), distributed via Rover',
+  },
+  {
+    feature: 'Router license',
+    hive: 'MIT (Hive Gateway, Hive Router)',
+    apollo: 'Elastic License v2 (Apollo Router)',
+  },
+  {
+    feature: 'Schema registry / control plane',
+    hive: 'Open source, self-hostable (Hive Console) or Hive Cloud',
+    apollo: 'Closed-source SaaS (GraphOS Studio), no self-hosted option',
+  },
+  {
+    feature: 'Migrating the router',
+    hive: 'Point Hive Gateway or Hive Router at your existing supergraph, independently of composition, at your own pace',
+    apollo: 'Router and composition ship as part of the same GraphOS product surface',
+  },
+  {
+    feature: 'Federation v1 & v2 support',
+    hive: 'Yes',
+    apollo: 'Yes',
+  },
+  {
+    feature: 'Self-hostable',
+    hive: 'Yes - every component',
+    apollo: 'Router only, under Elastic License v2 terms',
+  },
+  {
+    feature: 'Feature availability by plan',
+    hive: 'Full router and schema registry feature set on every plan, including the free Hobby tier',
+    apollo:
+      'Several Router features (subscriptions, JWT auth, field authorization, demand control) are "GraphOS Router licensed features" gated to paid plans',
+  },
+  {
+    feature: 'Team size / seats',
+    hive: 'Unlimited seats on every plan - never billed per user',
+    apollo: 'User accounts capped per tier (e.g. 10 on Developer, 30 on Standard)',
+  },
+  {
+    feature: 'SSO and provisioning',
+    hive: 'OIDC single sign-on and SCIM user provisioning, free on every plan',
+    apollo: 'SSO / IDP integration reserved for the Standard tier and up',
+  },
+];
+
+const paywallFreeFeatures = [
+  'Federated subscriptions over WebSocket and SSE',
+  'JWT authentication and field/type-level authorization',
+  'Rate limiting, demand control, and response caching',
+  'Custom plugins, OpenTelemetry tracing, and Prometheus metrics',
+  'Unlimited subgraph publishes, schema checks, and schema contracts',
+  'Persisted documents and schema linting',
+  'Unlimited seats - no per-user or per-seat pricing',
+  'OIDC single sign-on and SCIM user provisioning',
+];
+
+const faqs: [string, string][] = [
+  [
+    'Does Hive produce the same Supergraph SDL as Apollo?',
+    "Yes. Hive's composition targets the same open Federation Supergraph SDL specification, so routers and tooling that expect a standard supergraph keep working when you switch.",
+  ],
+  [
+    'Does Hive gate router or schema registry features behind a paywall?',
+    'No. Every Hive Console plan, including the free Hobby tier, includes the full router and schema registry feature set - subscriptions, JWT authentication, rate limiting, schema checks, contracts, and more. Apollo documents several of these as <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://www.apollographql.com/docs/graphos/reference/router/graphos-features" target="_blank" rel="noreferrer">"GraphOS Router licensed features"</a> that require a paid plan to unlock.',
+  ],
+  [
+    'Is Hive priced per seat, and are OIDC/SCIM enterprise features?',
+    'No to both. Hive has no seat-based pricing - every plan includes unlimited team members, and OIDC single sign-on and SCIM user provisioning are available on every plan, including the free Hobby tier, not reserved for an enterprise tier.',
+  ],
+  [
+    'Is Apollo Router open source?',
+    'Apollo Router and the Federation v2 composition step (distributed via Rover) are source-available under the <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://www.apollographql.com/trust/licensing" target="_blank" rel="noreferrer">Elastic License v2</a>, which is not an OSI-approved open-source license and restricts offering the software as a hosted service. Hive Gateway, Hive Router, and our composition library are MIT licensed.',
+  ],
+  [
+    "Can I self-host GraphOS's schema registry?",
+    'No, GraphOS Studio is a closed-source, cloud-only product. Hive Console, our schema registry, is open source and can be fully self-hosted, or you can use Hive Cloud.',
+  ],
+  [
+    'Do I have to migrate my router the same day I leave GraphOS?',
+    'No. Because composition emits a standard supergraph SDL, you can adopt Hive\'s schema registry and composition first, keep Apollo Router serving traffic, and cut over to Hive Gateway or Hive Router later - on your own timeline. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/federation-support#migrate-at-your-own-pace">Read more about migrating at your own pace</a>.',
+  ],
+  [
+    'How do you verify Federation spec compliance?',
+    'We maintain an open-source <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/hive/federation-gateway-audit" target="_blank" rel="noreferrer">Federation compatibility audit</a> with published, reproducible results for Hive Gateway and other gateways. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/federation-support">See our full Federation v1 & v2 support breakdown</a>.',
+  ],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <BaseHead
+      description="Hive is a fully open-source, MIT-licensed alternative to Apollo GraphOS: the same standard Supergraph SDL, an open composition implementation, and a schema registry and router you can self-host."
+      title="Hive: The Apollo GraphOS Alternative"
+    />
+  </head>
+  <body class="text-green-1000 bg-white font-sans [color-scheme:light]">
+    <SiteNavigation />
+    <main class="text-green-1000 light mx-auto max-w-360 overflow-hidden">
+      <!-- Hero -->
+      <div class="bg-green-1000 relative isolate flex max-w-360 flex-col gap-6 overflow-hidden rounded-3xl px-4 py-6 sm:pb-28 sm:pt-12 md:gap-8 lg:pb-[168px] lg:pt-24 mx-4 max-sm:mt-2 md:mx-6">
+        <div class="pointer-events-none absolute inset-0 overflow-hidden">
+          <svg
+            class="pointer-events-none absolute left-[-46px] top-[-20px] size-[200px] rotate-180 md:left-[-186px] md:top-[-76px] md:size-auto"
+            height="432"
+            preserveAspectRatio="xMidYMid meet"
+            viewBox="0 0 432 432"
+            width="432"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M.75 431v.25h90.24V160.868c0-38.596 31.282-69.878 69.878-69.878H431.25V.75H191.864a47.017 47.017 0 0 0-33.23 13.771l-68.07 68.071-7.972 7.971-68.07 68.071A47.018 47.018 0 0 0 .75 191.864V431Z"
+              fill="url(#apollo-alt-hero-arch-a)"
+              stroke="url(#apollo-alt-hero-arch-b)"
+              stroke-width=".5"
+            ></path>
+          </svg>
+          <svg
+            class="pointer-events-none absolute bottom-0 right-[-53px] size-[200px] md:-bottom-32 md:size-auto lg:bottom-0 lg:right-[-72px]"
+            height="432"
+            preserveAspectRatio="xMidYMid meet"
+            viewBox="0 0 432 432"
+            width="432"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M.75 431v.25h90.24V160.868c0-38.596 31.282-69.878 69.878-69.878H431.25V.75H191.864a47.017 47.017 0 0 0-33.23 13.771l-68.07 68.071-7.972 7.971-68.07 68.071A47.018 47.018 0 0 0 .75 191.864V431Z"
+              fill="url(#apollo-alt-hero-arch-a)"
+              stroke="url(#apollo-alt-hero-arch-b)"
+              stroke-width=".5"
+            ></path>
+          </svg>
+          <svg class="absolute -z-10" height="432" viewBox="0 0 432 432" width="432">
+            <defs>
+              <linearGradient
+                gradientUnits="userSpaceOnUse"
+                id="apollo-alt-hero-arch-a"
+                x1="48.5"
+                x2="302.5"
+                y1="53.5"
+                y2="341"
+              >
+                <stop stop-color="#fff" stop-opacity=".1"></stop>
+                <stop offset="1" stop-color="#fff" stop-opacity=".3"></stop>
+              </linearGradient>
+              <linearGradient
+                gradientUnits="userSpaceOnUse"
+                id="apollo-alt-hero-arch-b"
+                x1="1"
+                x2="431"
+                y1="1"
+                y2="431"
+              >
+                <stop stop-color="#fff" stop-opacity=".1"></stop>
+                <stop offset="1" stop-color="#fff" stop-opacity=".4"></stop>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+
+        <p class="relative z-10 mx-auto text-center text-sm font-medium uppercase tracking-wide text-white/60">
+          Apollo GraphOS alternative
+        </p>
+        <h1 class="group text-4xl leading-[1.2] md:text-[4rem] md:leading-[1.1875] tracking-[-0.64px] mx-auto max-w-3xl text-balance text-center text-white">
+          The open-source alternative to Apollo GraphOS
+        </h1>
+        <p class="mx-auto w-[620px] max-w-[80%] text-center leading-6 text-white/80">
+          Hive composes the same standard Supergraph SDL that Apollo Federation defined - through a
+          schema registry, composition library, and routers that are fully open source and MIT
+          licensed. Self-host every component, or use Hive Cloud, and migrate away from GraphOS at
+          your own pace.
+        </p>
+        <div class="relative z-10 mx-auto">
+          <span class="inline-flex items-center gap-2 text-nowrap rounded-3xl border border-white/30 bg-white/10 px-4 py-1.5 text-sm text-white">
+            <span class="inline-block size-2.5 shrink-0 rounded-full bg-positive-bright"></span>
+            Federation v1 &amp; v2 compatible · MIT licensed · Self-host every component
+          </span>
+        </div>
+        <div class="relative z-10 flex flex-col justify-center gap-2 px-0.5 sm:flex-row sm:gap-4">
+          <a
+            class="relative flex items-center justify-center gap-2 text-nowrap rounded-lg px-6 py-3 font-medium leading-6 text-green-1000 bg-primary hover:bg-white focus-visible:outline-4 focus-visible:outline-offset-0 focus-visible:outline-white/40 sm:w-fit"
+            href="https://app.graphql-hive.com/"
+            title="Get started with Hive for Apollo Federation"
+          >
+            <span class="absolute inset-0 rounded-lg border border-green-800"></span>
+            Get started for free
+          </a>
+          <a
+            class="relative flex items-center justify-center gap-2 text-nowrap rounded-lg px-6 py-3 font-medium leading-6 text-green-1000 bg-green-300 hover:bg-green-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-green-300/40 sm:w-fit"
+            data-contact-link
+            href="https://the-guild.dev/#talk-to-an-engineer"
+            title="Talk to an expert about migrating from Apollo GraphOS"
+          >
+            <span class="absolute inset-0 rounded-lg border border-green-800"></span>
+            Talk to an expert
+          </a>
+        </div>
+
+        <div class="pointer-events-none absolute inset-0 overflow-hidden">
+          <svg
+            class="pointer-events-none absolute right-0 top-[-22px] overflow-visible firefox-highlight-fix"
+            fill="#86B6C1"
+            height="674"
+            viewBox="0 0 895 674"
+            width="895"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <g filter="url(#apollo-alt-hero-highlight-blur)">
+              <path d="M350 280.534C350 296.208 356.24 311.261 367.33 322.351L453.447 408.468L463.532 418.553L549.649 504.67C560.739 515.76 575.792 522 591.466 522L894 522L894 408.468L552.251 408.468C503.249 408.468 463.532 368.751 463.532 319.749L463.532 -22L350 -22L350 280.534Z"></path>
+            </g>
+            <defs>
+              <filter
+                color-interpolation-filters="sRGB"
+                filterUnits="userSpaceOnUse"
+                height="1244"
+                id="apollo-alt-hero-highlight-blur"
+                width="1244"
+                x="-3.05176e-05"
+                y="-372"
+              >
+                <feFlood flood-opacity="0" result="BackgroundImageFix"></feFlood>
+                <feBlend
+                  in="SourceGraphic"
+                  in2="BackgroundImageFix"
+                  mode="normal"
+                  result="shape"
+                ></feBlend>
+                <feGaussianBlur result="effect1_foregroundBlur" stdDeviation="175"></feGaussianBlur>
+              </filter>
+            </defs>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Value props -->
+      <div class="relative mt-6 sm:mt-[-72px]">
+        <section class="border-beige-400 isolate mx-auto w-[1200px] max-w-full rounded-3xl bg-white sm:max-w-[calc(100%-4rem)] sm:border sm:p-6">
+          <div class="mx-auto max-w-[880px] px-4 pt-6 text-center md:px-0 md:pt-12">
+            <h2 class="group text-3xl leading-[1.2] tracking-[-0.2px] text-green-1000 md:text-4xl">
+              The same open standard,
+              <br /> without the closed parts around it
+            </h2>
+          </div>
+          <ul class="mt-6 grid grid-cols-1 gap-6 p-4 md:mt-8 md:grid-cols-2 md:gap-8 md:p-12">
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+                Fully open source, not source-available
+              </h3>
+              <p class="mt-2 text-green-800">
+                Hive Gateway, Hive Router, our schema registry, and{' '}
+                <a
+                  class="hive-focus underline underline-offset-2"
+                  href="https://github.com/graphql-hive/federation-composition"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  federation-composition
+                </a>{' '}
+                are all MIT licensed. Apollo Router and Federation v2 composition run under the
+                Elastic License v2, and GraphOS Studio is closed-source SaaS.
+              </p>
+            </li>
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+                Self-host every component
+              </h3>
+              <p class="mt-2 text-green-800">
+                Run the entire stack - schema registry, composition, and gateway or router - on your
+                own infrastructure. GraphOS's control plane is cloud-only; only the router can be
+                self-hosted.
+              </p>
+            </li>
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+                Same standard Supergraph SDL
+              </h3>
+              <p class="mt-2 text-green-800">
+                We didn't reinvent the format. Hive composes the same open Supergraph SDL that
+                Federation defines, so an existing Apollo-composed supergraph is already something a
+                Federation-compliant router can run.
+              </p>
+            </li>
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+                Migrate the router at your own pace
+              </h3>
+              <p class="mt-2 text-green-800">
+                Move your schema registry and composition to Hive first, keep Apollo Router serving
+                traffic, and cut over to Hive Gateway or Hive Router only when you're ready.
+              </p>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <GraphOSRouterMigrationSection />
+
+      <!-- What switching looks like -->
+      <section class="p-6 sm:py-20 md:py-24">
+        <h2 class="group text-4xl leading-[1.2] md:text-5xl md:leading-[1.16667] tracking-[-0.48px] text-balance text-center">
+          What switching actually looks like
+        </h2>
+        <p class="relative mx-auto mt-4 max-w-[700px] text-center text-green-800">
+          Three steps, and your subgraphs don't change.
+        </p>
+        <ol class="mt-6 flex flex-row flex-wrap justify-center gap-2 md:mt-16 md:gap-6">
+          <li class="flex-1 rounded-2xl md:rounded-3xl bg-beige-100 p-6 md:p-12">
+            <span class="text-sm font-medium uppercase tracking-wide text-green-700">Step 1</span>
+            <h3 class="mt-2 text-xl font-medium leading-[1.4] text-green-1000">
+              Publish your existing subgraphs
+            </h3>
+            <p class="mt-2 text-green-800">
+              Your Federation v1 or v2 subgraphs publish to Hive Console's schema registry unchanged
+              - no rewrites, no new directives to adopt.
+            </p>
+          </li>
+          <li class="flex-1 basis-full rounded-2xl md:basis-0 md:rounded-3xl bg-beige-100 p-6 md:p-12">
+            <span class="text-sm font-medium uppercase tracking-wide text-green-700">Step 2</span>
+            <h3 class="mt-2 text-xl font-medium leading-[1.4] text-green-1000">
+              Compose with our open-source implementation
+            </h3>
+            <p class="mt-2 text-green-800">
+              <code class="font-mono text-green-1000">federation-composition</code> (MIT) composes
+              the same standard Supergraph SDL you're used to.
+            </p>
+          </li>
+          <li class="flex-1 basis-full rounded-2xl md:rounded-3xl lg:basis-0 bg-beige-100 p-6 md:p-12">
+            <span class="text-sm font-medium uppercase tracking-wide text-green-700">Step 3</span>
+            <h3 class="mt-2 text-xl font-medium leading-[1.4] text-green-1000">
+              Point a router at it, on your schedule
+            </h3>
+            <p class="mt-2 text-green-800">
+              Run Hive Gateway or Hive Router side by side with Apollo Router, and cut over whenever
+              you're ready - not the day you leave GraphOS.
+            </p>
+          </li>
+        </ol>
+      </section>
+
+      <!-- Comparison table -->
+      <section class="mx-4 md:mx-6">
+        <h2 class="group text-4xl leading-[1.2] md:text-5xl md:leading-[1.16667] tracking-[-0.48px] text-balance text-center">
+          Hive Platform vs Apollo GraphOS
+        </h2>
+        <p class="relative mx-auto mt-4 max-w-[700px] text-center text-green-800">
+          The parts of federation that actually change when you switch.
+        </p>
+        <div class="hive-focus nextra-scrollbar border-beige-400 mt-6 overflow-x-auto rounded-2xl border md:mt-16 max-sm:-mx-4">
+          <table class="w-full min-w-[640px] border-collapse text-left">
+            <thead>
+              <tr class="bg-beige-100">
+                <th class="border-b border-beige-400 p-4 font-medium text-green-1000">
+                  Federation platform
+                </th>
+                <th class="bg-green-100 border-b border-beige-400 p-4 font-medium text-green-1000">
+                  Hive Platform
+                </th>
+                <th class="border-b border-beige-400 p-4 font-medium text-green-1000">
+                  Apollo GraphOS
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {comparisonRows.map(row => (
+                <tr class="border-t border-beige-400">
+                  <td class="p-4 font-medium text-green-1000">{row.feature}</td>
+                  <td class="bg-green-100/60 p-4 text-sm text-green-800">{row.hive}</td>
+                  <td class="p-4 text-sm text-green-800">{row.apollo}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p class="mt-4 text-sm text-green-700">
+          Sources:{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://www.apollographql.com/trust/licensing"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Apollo's Elastic License v2 licensing notice
+          </a>
+          .
+        </p>
+      </section>
+
+      <!-- No feature paywalls -->
+      <div class="sm:py-20 md:py-24">
+        <section class="bg-beige-100 rounded-3xl px-4 py-6 sm:py-16 md:px-12 md:py-20 mx-4 md:mx-6">
+          <div class="mx-auto max-w-[880px] text-center">
+            <h2 class="group text-4xl leading-[1.2] md:text-5xl md:leading-[1.16667] tracking-[-0.48px] text-balance">
+              No feature behind a paywall
+            </h2>
+            <p class="mt-4 text-green-800">
+              Every Hive Console plan - including the free Hobby tier - includes the complete router
+              and schema registry feature set. We don't split subscriptions, authentication, or rate
+              limiting into a separately licensed tier.
+            </p>
+          </div>
+          <ul class="mx-auto mt-8 grid max-w-[900px] grid-cols-1 gap-x-8 gap-y-4 md:mt-12 md:grid-cols-2">
+            {paywallFreeFeatures.map(item => (
+              <li class="flex items-start gap-3">
+                <span class="bg-positive-100 text-positive-dark mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full">
+                  <svg width="14" height="14" viewBox="0 0 20 20" fill="none">
+                    <path
+                      d="M16.667 5 7.5 14.167 3.333 10"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="square"
+                      stroke-linejoin="round"
+                    ></path>
+                  </svg>
+                </span>
+                <span class="text-green-800">{item}</span>
+              </li>
+            ))}
+          </ul>
+          <p class="mx-auto mt-8 max-w-[820px] text-center text-sm text-green-700 md:mt-12">
+            Apollo documents several of the features above as{' '}
+            <a
+              class="hive-focus underline underline-offset-2"
+              href="https://www.apollographql.com/docs/graphos/reference/router/graphos-features"
+              target="_blank"
+              rel="noreferrer"
+            >
+              "GraphOS Router licensed features"
+            </a>{' '}
+            that require a paid GraphOS plan to unlock in Apollo Router, even though the router
+            itself is source-available.
+          </p>
+          <div class="mt-8 text-center md:mt-12">
+            <a
+              class="relative inline-flex items-center justify-center gap-2 text-nowrap rounded-lg px-6 py-3 font-medium leading-6 text-green-1000 bg-transparent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-green-800"
+              href={withBase('/pricing')}
+            >
+              <span class="absolute inset-0 rounded-lg border border-green-800"></span>
+              Compare plans
+            </a>
+          </div>
+        </section>
+      </div>
+
+      <FrequentlyAskedQuestions
+        faqs={faqs}
+        heading="Frequently Asked Questions"
+        class="mx-4 md:mx-6"
+      />
+
+      <ExploreMainProductCards class="max-lg:mx-4 max-lg:my-8" />
+
+      <GetYourAPIGameRightSection class="mx-4 mb-6 md:mx-6" />
+    </main>
+
+    <SiteFooter />
+
+    <script>
+      document.querySelectorAll<HTMLAnchorElement>('[data-contact-link]').forEach(link => {
+        link.addEventListener('click', event => {
+          const crisp = (
+            globalThis as typeof globalThis & {
+              $crisp?: { push(args: unknown[]): void };
+            }
+          ).$crisp;
+          if (crisp) {
+            crisp.push(['do', 'chat:open']);
+            event.preventDefault();
+          }
+        });
+      });
+    </script>
+  </body>
+</html>

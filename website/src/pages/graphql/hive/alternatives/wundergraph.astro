@@ -1,0 +1,450 @@
+---
+import BaseHead from '~hive/components/BaseHead.astro';
+import ExploreMainProductCards from '~hive/components/ExploreMainProductCards.astro';
+import FrequentlyAskedQuestions from '~hive/components/FrequentlyAskedQuestions.astro';
+import FederationCompatibleBenchmarksSection from '~hive/components/gateway/FederationCompatibleBenchmarksSection.astro';
+import GetYourAPIGameRightSection from '~hive/components/GetYourAPIGameRightSection.astro';
+import GraphOSRouterMigrationSection from '~hive/components/landing-pages/GraphOSRouterMigrationSection.astro';
+import SiteFooter from '~hive/components/SiteFooter.astro';
+import SiteNavigation from '~hive/components/SiteNavigation.astro';
+import { withBase } from '~hive/lib/base-path';
+import '~hive/styles/global.css';
+
+interface ComparisonRow {
+  cosmo: string;
+  feature: string;
+  hive: string;
+}
+
+const comparisonRows: ComparisonRow[] = [
+  {
+    feature: 'Supergraph output',
+    hive: 'Standard, spec-compliant Supergraph SDL - plain GraphQL text you can read and diff',
+    cosmo: 'Custom compiled router config (config.json), produced by the wgc CLI',
+  },
+  {
+    feature: 'Router compatibility',
+    hive: 'Hive Gateway, Hive Router, Apollo Router, or any Federation-compliant router',
+    cosmo: 'Cosmo Router - the compiled config is not a portable supergraph',
+  },
+  {
+    feature: 'Migrating the router',
+    hive: 'Swap routers independently of your schema registry, at your own pace',
+    cosmo: 'Tied to the wgc compose → Cosmo Router build pipeline',
+  },
+  {
+    feature: 'Composition implementation',
+    hive: 'Our own open-source, MIT-licensed implementation (federation-composition)',
+    cosmo: "Part of Cosmo's Apache 2.0 licensed composition and wgc build pipeline",
+  },
+  {
+    feature: 'Federation v1 & v2 support',
+    hive: 'Yes',
+    cosmo: 'Yes',
+  },
+  {
+    feature: 'Self-hostable',
+    hive: 'Yes - every component, or use Hive Cloud',
+    cosmo: 'Yes - self-host or managed cloud',
+  },
+  {
+    feature: 'Leaving Apollo GraphOS',
+    hive: 'Keep Apollo Router running - only the schema registry and composition change on day one',
+    cosmo:
+      "Requires adopting Cosmo Router immediately, since Cosmo's composition doesn't target a portable supergraph SDL",
+  },
+];
+
+const faqs: [string, string][] = [
+  [
+    'What is a Supergraph SDL, and why does the format matter?',
+    'It\'s the composed schema of your federated graph, written as plain, spec-compliant GraphQL SDL annotated with <code class="font-mono text-green-1000">@link</code> and <code class="font-mono text-green-1000">@join</code> directives. Because it\'s plain text, you can read it, diff it, and hand it to any Federation-compliant router - unlike a compiled binary or JSON router config that only one specific runtime understands.',
+  ],
+  [
+    "I'm leaving Apollo GraphOS - do I have to migrate my router to evaluate Hive vs Cosmo?",
+    "Only with Cosmo. Hive's composition emits a standard supergraph SDL - the same format Apollo Router already runs - so you can move your schema registry to Hive and keep Apollo Router serving traffic while you evaluate. Cosmo's composition targets its own compiled router config, so adopting Cosmo means adopting Cosmo Router at the same time.",
+  ],
+  [
+    'Can I migrate from WunderGraph Cosmo without rewriting my subgraphs?',
+    "Yes. Your existing Apollo Federation v1 or v2 subgraphs publish to Hive's schema registry unchanged - the subgraph side of federation doesn't change when you switch composition and router.",
+  ],
+  [
+    'Do I have to switch my router the same day I switch schema registries?',
+    'No. Hive\'s composition emits a standard supergraph SDL, so you can adopt Hive Console for schema registry and composition first, keep your current router serving traffic, and cut over to Hive Gateway or Hive Router later - on your own timeline. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/federation-support#migrate-at-your-own-pace">Read more about migrating at your own pace</a>.',
+  ],
+  [
+    "Is Hive's composition really open source?",
+    'Yes. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://github.com/graphql-hive/federation-composition" target="_blank" rel="noreferrer">federation-composition</a> is our own MIT-licensed implementation of the Federation v1 and v2 composition algorithm, not a step hidden inside a CLI build pipeline.',
+  ],
+  [
+    'How do you verify Federation spec compliance?',
+    'We maintain an open-source <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/hive/federation-gateway-audit" target="_blank" rel="noreferrer">Federation compatibility audit</a> with published, reproducible results for Hive Gateway and other gateways. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/federation-support">See our full Federation v1 & v2 support breakdown</a>.',
+  ],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <BaseHead
+      description="Comparing Hive and WunderGraph Cosmo as an alternative to Apollo GraphOS? Hive composes a standard, portable Supergraph SDL, so you can leave GraphOS without migrating your router. Cosmo's compiled router config forces that migration on day one."
+      title="Hive vs WunderGraph Cosmo: Leaving Apollo GraphOS Without Migrating Your Router"
+    />
+  </head>
+  <body class="text-green-1000 bg-white font-sans [color-scheme:light]">
+    <SiteNavigation />
+    <main class="text-green-1000 light mx-auto max-w-360 overflow-hidden">
+      <!-- Hero -->
+      <div class="bg-green-1000 relative isolate flex max-w-360 flex-col gap-6 overflow-hidden rounded-3xl px-4 py-6 sm:pb-28 sm:pt-12 md:gap-8 lg:pb-[168px] lg:pt-24 mx-4 max-sm:mt-2 md:mx-6">
+        <div class="pointer-events-none absolute inset-0 overflow-hidden">
+          <svg
+            class="pointer-events-none absolute left-[-46px] top-[-20px] size-[200px] rotate-180 md:left-[-186px] md:top-[-76px] md:size-auto"
+            height="432"
+            preserveAspectRatio="xMidYMid meet"
+            viewBox="0 0 432 432"
+            width="432"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M.75 431v.25h90.24V160.868c0-38.596 31.282-69.878 69.878-69.878H431.25V.75H191.864a47.017 47.017 0 0 0-33.23 13.771l-68.07 68.071-7.972 7.971-68.07 68.071A47.018 47.018 0 0 0 .75 191.864V431Z"
+              fill="url(#wg-alt-hero-arch-a)"
+              stroke="url(#wg-alt-hero-arch-b)"
+              stroke-width=".5"
+            ></path>
+          </svg>
+          <svg
+            class="pointer-events-none absolute bottom-0 right-[-53px] size-[200px] md:-bottom-32 md:size-auto lg:bottom-0 lg:right-[-72px]"
+            height="432"
+            preserveAspectRatio="xMidYMid meet"
+            viewBox="0 0 432 432"
+            width="432"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M.75 431v.25h90.24V160.868c0-38.596 31.282-69.878 69.878-69.878H431.25V.75H191.864a47.017 47.017 0 0 0-33.23 13.771l-68.07 68.071-7.972 7.971-68.07 68.071A47.018 47.018 0 0 0 .75 191.864V431Z"
+              fill="url(#wg-alt-hero-arch-a)"
+              stroke="url(#wg-alt-hero-arch-b)"
+              stroke-width=".5"
+            ></path>
+          </svg>
+          <svg class="absolute -z-10" height="432" viewBox="0 0 432 432" width="432">
+            <defs>
+              <linearGradient
+                gradientUnits="userSpaceOnUse"
+                id="wg-alt-hero-arch-a"
+                x1="48.5"
+                x2="302.5"
+                y1="53.5"
+                y2="341"
+              >
+                <stop stop-color="#fff" stop-opacity=".1"></stop>
+                <stop offset="1" stop-color="#fff" stop-opacity=".3"></stop>
+              </linearGradient>
+              <linearGradient
+                gradientUnits="userSpaceOnUse"
+                id="wg-alt-hero-arch-b"
+                x1="1"
+                x2="431"
+                y1="1"
+                y2="431"
+              >
+                <stop stop-color="#fff" stop-opacity=".1"></stop>
+                <stop offset="1" stop-color="#fff" stop-opacity=".4"></stop>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+
+        <p class="relative z-10 mx-auto text-center text-sm font-medium uppercase tracking-wide text-white/60">
+          Evaluating alternatives to Apollo GraphOS?
+        </p>
+        <h1 class="group text-4xl leading-[1.2] md:text-[4rem] md:leading-[1.1875] tracking-[-0.64px] mx-auto max-w-3xl text-balance text-center text-white">
+          Leaving Apollo GraphOS doesn't have to mean migrating the router too
+        </h1>
+        <p class="mx-auto w-[640px] max-w-[80%] text-center leading-6 text-white/80">
+          Most teams comparing life after Apollo GraphOS put Hive and WunderGraph Cosmo side by
+          side. Hive composes the same standard Supergraph SDL that Apollo Router already runs, so
+          you can switch schema registries without touching your router. Cosmo can't offer that -
+          its composition targets Cosmo Router's own compiled config, not a portable supergraph.
+        </p>
+        <div class="relative z-10 mx-auto">
+          <span class="inline-flex items-center gap-2 text-nowrap rounded-3xl border border-white/30 bg-white/10 px-4 py-1.5 text-sm text-white">
+            <span class="inline-block size-2.5 shrink-0 rounded-full bg-positive-bright"></span>
+            Federation v1 &amp; v2 compatible · MIT licensed · Self-host or Hive Cloud
+          </span>
+        </div>
+        <div class="relative z-10 flex flex-col justify-center gap-2 px-0.5 sm:flex-row sm:gap-4">
+          <a
+            class="relative flex items-center justify-center gap-2 text-nowrap rounded-lg px-6 py-3 font-medium leading-6 text-green-1000 bg-primary hover:bg-white focus-visible:outline-4 focus-visible:outline-offset-0 focus-visible:outline-white/40 sm:w-fit"
+            href="https://app.graphql-hive.com/"
+            title="Get started with Hive for Apollo Federation"
+          >
+            <span class="absolute inset-0 rounded-lg border border-green-800"></span>
+            Get started for free
+          </a>
+          <a
+            class="relative flex items-center justify-center gap-2 text-nowrap rounded-lg px-6 py-3 font-medium leading-6 text-green-1000 bg-green-300 hover:bg-green-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-green-300/40 sm:w-fit"
+            data-contact-link
+            href="https://the-guild.dev/#talk-to-an-engineer"
+            title="Talk to an expert about migrating from WunderGraph Cosmo"
+          >
+            <span class="absolute inset-0 rounded-lg border border-green-800"></span>
+            Talk to an expert
+          </a>
+        </div>
+
+        <div class="pointer-events-none absolute inset-0 overflow-hidden">
+          <svg
+            class="pointer-events-none absolute right-0 top-[-22px] overflow-visible firefox-highlight-fix"
+            fill="#86B6C1"
+            height="674"
+            viewBox="0 0 895 674"
+            width="895"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <g filter="url(#wg-alt-hero-highlight-blur)">
+              <path d="M350 280.534C350 296.208 356.24 311.261 367.33 322.351L453.447 408.468L463.532 418.553L549.649 504.67C560.739 515.76 575.792 522 591.466 522L894 522L894 408.468L552.251 408.468C503.249 408.468 463.532 368.751 463.532 319.749L463.532 -22L350 -22L350 280.534Z"></path>
+            </g>
+            <defs>
+              <filter
+                color-interpolation-filters="sRGB"
+                filterUnits="userSpaceOnUse"
+                height="1244"
+                id="wg-alt-hero-highlight-blur"
+                width="1244"
+                x="-3.05176e-05"
+                y="-372"
+              >
+                <feFlood flood-opacity="0" result="BackgroundImageFix"></feFlood>
+                <feBlend
+                  in="SourceGraphic"
+                  in2="BackgroundImageFix"
+                  mode="normal"
+                  result="shape"
+                ></feBlend>
+                <feGaussianBlur result="effect1_foregroundBlur" stdDeviation="175"></feGaussianBlur>
+              </filter>
+            </defs>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Value props -->
+      <div class="relative mt-6 sm:mt-[-72px]">
+        <section class="border-beige-400 isolate mx-auto w-[1200px] max-w-full rounded-3xl bg-white sm:max-w-[calc(100%-4rem)] sm:border sm:p-6">
+          <div class="mx-auto max-w-[880px] px-4 pt-6 text-center md:px-0 md:pt-12">
+            <h2 class="group text-3xl leading-[1.2] tracking-[-0.2px] text-green-1000 md:text-4xl">
+              Federation on your terms, not a vendor's build pipeline
+            </h2>
+          </div>
+          <ul class="mt-6 grid grid-cols-1 gap-6 p-4 md:mt-12 md:grid-cols-2 md:gap-8 md:p-12">
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+                Standard Supergraph SDL
+              </h3>
+              <p class="mt-2 text-green-800">
+                Composition emits a plain-text, spec-compliant supergraph you can read and diff
+                yourself - not a compiled binary or JSON blob tied to one vendor's runtime.
+              </p>
+            </li>
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+                Migrate the router at your own pace
+              </h3>
+              <p class="mt-2 text-green-800">
+                Adopt Hive's schema registry and composition today, keep your current router serving
+                traffic, and cut over to Hive Gateway or Hive Router only when you're ready.
+              </p>
+            </li>
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+                Our own open-source composition
+              </h3>
+              <p class="mt-2 text-green-800">
+                <a
+                  class="hive-focus underline underline-offset-2"
+                  href="https://github.com/graphql-hive/federation-composition"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  federation-composition
+                </a>{' '}
+                is our own MIT-licensed implementation of the Federation v1 and v2 algorithm.
+              </p>
+            </li>
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">No router lock-in</h3>
+              <p class="mt-2 text-green-800">
+                Because the output is a standard SDL, you're never limited to one router binary. Run
+                Hive Gateway, Hive Router, Apollo Router, or any other Federation-compliant router.
+              </p>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <!-- Two ways to leave Apollo GraphOS -->
+      <section class="p-6 sm:py-20 md:py-24">
+        <h2 class="group text-4xl leading-[1.2] md:text-5xl md:leading-[1.16667] tracking-[-0.48px] text-balance text-center">
+          Two ways to leave Apollo GraphOS
+        </h2>
+        <p class="relative mx-auto mt-4 max-w-[700px] text-center text-green-800">
+          The router decision is where the two paths actually diverge.
+        </p>
+        <div class="mt-6 grid grid-cols-1 gap-6 md:mt-16 md:grid-cols-2 md:gap-8">
+          <div class="bg-green-100 rounded-2xl border border-green-300 p-6 md:rounded-3xl md:p-8">
+            <p class="text-sm font-medium uppercase tracking-wide text-green-700">
+              Apollo GraphOS → Hive
+            </p>
+            <ul class="mt-4 space-y-3 text-green-800">
+              <li>
+                <span class="font-semibold text-green-1000">Router migration:</span> optional - do
+                it later, or never
+              </li>
+              <li>
+                <span class="font-semibold text-green-1000">Composition output:</span> standard
+                Supergraph SDL, the same format Apollo Router already runs
+              </li>
+              <li>
+                <span class="font-semibold text-green-1000">What changes on day one:</span> your
+                schema registry - Apollo Router keeps serving traffic unchanged
+              </li>
+            </ul>
+          </div>
+          <div class="rounded-2xl border border-beige-400 bg-beige-100 p-6 md:rounded-3xl md:p-8">
+            <p class="text-sm font-medium uppercase tracking-wide text-green-700">
+              Apollo GraphOS → WunderGraph Cosmo
+            </p>
+            <ul class="mt-4 space-y-3 text-green-800">
+              <li>
+                <span class="font-semibold text-green-1000">Router migration:</span> required
+                immediately
+              </li>
+              <li>
+                <span class="font-semibold text-green-1000">Composition output:</span> a
+                Cosmo-specific compiled router config (config.json), not a portable supergraph
+              </li>
+              <li>
+                <span class="font-semibold text-green-1000">What changes on day one:</span> your
+                schema registry and your router, at the same time
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Comparison table -->
+      <section class="mx-4 py-6 sm:py-20 md:mx-6 md:py-24">
+        <h2 class="group text-4xl leading-[1.2] md:text-5xl md:leading-[1.16667] tracking-[-0.48px] text-balance text-center">
+          Hive Platform vs WunderGraph Cosmo
+        </h2>
+        <p class="relative mx-auto mt-4 max-w-[700px] text-center text-green-800">
+          The parts of federation that actually change when you switch.
+        </p>
+        <div class="hive-focus nextra-scrollbar border-beige-400 mt-6 overflow-x-auto rounded-2xl border md:mt-16 max-sm:-mx-4">
+          <table class="w-full min-w-[640px] border-collapse text-left">
+            <thead>
+              <tr class="bg-beige-100">
+                <th class="border-b border-beige-400 p-4 font-medium text-green-1000">
+                  Federation platform
+                </th>
+                <th class="bg-green-100 border-b border-beige-400 p-4 font-medium text-green-1000">
+                  Hive Platform
+                </th>
+                <th class="border-b border-beige-400 p-4 font-medium text-green-1000">
+                  WunderGraph Cosmo
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {comparisonRows.map(row => (
+                <tr class="border-t border-beige-400">
+                  <td class="p-4 font-medium text-green-1000">{row.feature}</td>
+                  <td class="bg-green-100/60 p-4 text-sm text-green-800">{row.hive}</td>
+                  <td class="p-4 text-sm text-green-800">{row.cosmo}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- What switching looks like -->
+      <section class="p-6 sm:py-20 md:py-24">
+        <h2 class="group text-4xl leading-[1.2] md:text-5xl md:leading-[1.16667] tracking-[-0.48px] text-balance text-center">
+          What switching actually looks like
+        </h2>
+        <p class="relative mx-auto mt-4 max-w-[700px] text-center text-green-800">
+          Three steps, and your subgraphs don't change.
+        </p>
+        <ol class="mt-6 flex flex-row flex-wrap justify-center gap-2 md:mt-16 md:gap-6">
+          <li class="flex-1 rounded-2xl md:rounded-3xl bg-beige-100 p-6 md:p-12">
+            <span class="text-sm font-medium uppercase tracking-wide text-green-700">Step 1</span>
+            <h3 class="mt-2 text-xl font-medium leading-[1.4] text-green-1000">
+              Publish your existing subgraphs
+            </h3>
+            <p class="mt-2 text-green-800">
+              Your Federation v1 or v2 subgraphs publish to Hive's schema registry unchanged, no
+              matter which router composed them before.
+            </p>
+          </li>
+          <li class="flex-1 basis-full rounded-2xl md:basis-0 md:rounded-3xl bg-beige-100 p-6 md:p-12">
+            <span class="text-sm font-medium uppercase tracking-wide text-green-700">Step 2</span>
+            <h3 class="mt-2 text-xl font-medium leading-[1.4] text-green-1000">
+              Compose a standard Supergraph SDL
+            </h3>
+            <p class="mt-2 text-green-800">
+              Hive validates every subgraph and composes a plain-text, spec-compliant supergraph -
+              one you can inspect yourself, not a compiled config only one router understands.
+            </p>
+          </li>
+          <li class="flex-1 basis-full rounded-2xl md:rounded-3xl lg:basis-0 bg-beige-100 p-6 md:p-12">
+            <span class="text-sm font-medium uppercase tracking-wide text-green-700">Step 3</span>
+            <h3 class="mt-2 text-xl font-medium leading-[1.4] text-green-1000">
+              Point a router at it, on your schedule
+            </h3>
+            <p class="mt-2 text-green-800">
+              Keep Apollo Router - or whatever's serving traffic today - running against that
+              supergraph, and cut over to Hive Gateway or Hive Router only when you're ready. No
+              router migration required to leave GraphOS.
+            </p>
+          </li>
+        </ol>
+      </section>
+
+      <FederationCompatibleBenchmarksSection class="mx-4 md:mx-6" />
+
+      <GraphOSRouterMigrationSection />
+
+      <FrequentlyAskedQuestions
+        faqs={faqs}
+        heading="Frequently Asked Questions"
+        class="mx-4 md:mx-6"
+      />
+
+      <ExploreMainProductCards class="max-lg:mx-4 max-lg:my-8" />
+
+      <GetYourAPIGameRightSection class="mx-4 mb-6 md:mx-6" />
+    </main>
+
+    <SiteFooter />
+
+    <script>
+      document.querySelectorAll<HTMLAnchorElement>('[data-contact-link]').forEach(link => {
+        link.addEventListener('click', event => {
+          const crisp = (
+            globalThis as typeof globalThis & {
+              $crisp?: { push(args: unknown[]): void };
+            }
+          ).$crisp;
+          if (crisp) {
+            crisp.push(['do', 'chat:open']);
+            event.preventDefault();
+          }
+        });
+      });
+    </script>
+  </body>
+</html>

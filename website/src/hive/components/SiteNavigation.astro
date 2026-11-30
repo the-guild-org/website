@@ -25,6 +25,7 @@ import { basePath, withBase } from '../lib/base-path';
 import type { DocsNavNode, DocsNavPage } from '../lib/docs-nav';
 import DocsNavigationTree from './DocsNavigationTree.astro';
 import DocsSearchTrigger from './DocsSearchTrigger.astro';
+import CompanyLogo from './landing/CompanyLogo.astro';
 import ThemeToggle from './ThemeToggle.astro';
 import graphQLConfImage from '../documentation/src/components/graphql-conf-image.webp';
 
@@ -98,11 +99,20 @@ const libraries = [
   },
 ];
 
+const alternativesLinks = [
+  { href: '/alternatives/apollo', icon: rightCornerRaw, name: 'Apollo GraphOS Alternative' },
+  {
+    href: '/alternatives/wundergraph',
+    icon: rightCornerRaw,
+    name: 'WunderGraph Cosmo Alternative',
+  },
+  { href: '/alternatives/appsync', icon: rightCornerRaw, name: 'AWS AppSync Alternative' },
+];
+
 const developerLinks = [
   { href: '/docs', icon: paperRaw, name: 'Documentation' },
   { href: 'https://status.graphql-hive.com/', icon: targetRaw, name: 'Status' },
   { href: '/product-updates', icon: rightCornerRaw, name: 'Product Updates' },
-  { href: '/case-studies', icon: accountBoxRaw, name: 'Case Studies' },
   { href: '/blog', icon: pencilRaw, name: 'Blog' },
   { href: 'https://github.com/graphql-hive', icon: 'github', name: 'GitHub' },
 ];
@@ -219,9 +229,15 @@ const externalProps = (href: string) =>
       <a class={`${navigationLinkClass} font-medium`} href={withBase('/product-updates')}>
         Product Updates
       </a>
+      <p class="mt-2 px-3 text-sm/5 text-green-700">Solutions</p>
       <a class={`${navigationLinkClass} font-medium`} href={withBase('/case-studies')}>
         Case Studies
       </a>
+      {alternativesLinks.map(link => (
+        <a class={`${navigationLinkClass} font-medium`} href={withBase(link.href)}>
+          {link.name}
+        </a>
+      ))}
       <a class={`${navigationLinkClass} font-medium`} href={withBase('/pricing')}>
         Pricing
       </a>
@@ -272,6 +288,7 @@ const externalProps = (href: string) =>
     <ul class="group lg:border-beige-200 ml-4 flex flex-none list-none items-center rounded-lg bg-white px-1.5 lg:border lg:px-3 dark:border-neutral-700 dark:bg-transparent [@media(min-width:1180px)]:ml-16">
       {[
         ['Products', 'products'],
+        ['Solutions', 'solutions'],
         ['Developer', 'developer'],
         ['Company', 'company'],
       ].map(([label, menu]) => (
@@ -399,6 +416,53 @@ const externalProps = (href: string) =>
                 <Fragment set:html={inlineArrow} />
               </a>
             </div>
+          </div>
+        </section>
+
+        <section
+          class="menu-content hidden w-max bg-white p-6 dark:bg-neutral-900"
+          data-menu-content="solutions"
+        >
+          <div class="flex gap-x-6 *:flex *:flex-col *:gap-4">
+            <div class="w-72">
+              <p class="px-4 text-sm/5 text-green-700">Case Studies</p>
+              <ul>
+                <li>
+                  <a class={columnLinkClass} href={withBase('/case-studies')}>
+                    <Fragment set:html={accountBoxRaw} />
+                    <p class="text-green-1000 text-base/normal font-medium">See our Case Studies</p>
+                    <Fragment set:html={arrow} />
+                  </a>
+                </li>
+              </ul>
+              <p class="px-4 text-sm/5 text-green-700">Alternatives</p>
+              <ul>
+                {alternativesLinks.map(link => (
+                  <li>
+                    <a class={columnLinkClass} href={withBase(link.href)}>
+                      <Fragment set:html={link.icon} />
+                      <p class="text-green-1000 text-base/normal font-medium">{link.name}</p>
+                      <Fragment set:html={arrow} />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div class="bg-beige-200 w-px"></div>
+            <a class={`${navigationLinkClass} group w-80`} href={withBase('/case-studies/hemnet')}>
+              <p class="text-sm/5 text-green-700">Featured case study</p>
+              <div class="text-green-1000 mt-4 h-8 w-fit">
+                <CompanyLogo slug="hemnet" height={32} />
+              </div>
+              <p class="text-green-1000 mt-4 text-base/normal font-medium">
+                "We expected that moving from Apollo Router to Hive Gateway would come with a
+                measurable performance cost, but found it running at less than 30% of Apollo
+                Router's resource usage."
+              </p>
+              <span class="group-hover:text-green-1000 mt-6 flex items-center gap-2 rounded-lg font-medium text-green-800 transition-colors">
+                Read the case study <Fragment set:html={inlineArrow} />
+              </span>
+            </a>
           </div>
         </section>
 

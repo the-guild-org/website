@@ -1,0 +1,490 @@
+---
+import BaseHead from '~hive/components/BaseHead.astro';
+import ExploreMainProductCards from '~hive/components/ExploreMainProductCards.astro';
+import FrequentlyAskedQuestions from '~hive/components/FrequentlyAskedQuestions.astro';
+import FederationCompatibleBenchmarksSection from '~hive/components/gateway/FederationCompatibleBenchmarksSection.astro';
+import GetYourAPIGameRightSection from '~hive/components/GetYourAPIGameRightSection.astro';
+import GraphOSRouterMigrationSection from '~hive/components/landing-pages/GraphOSRouterMigrationSection.astro';
+import SiteFooter from '~hive/components/SiteFooter.astro';
+import SiteNavigation from '~hive/components/SiteNavigation.astro';
+import { withBase } from '~hive/lib/base-path';
+import '~hive/styles/global.css';
+import checkIconRaw from '~hive/design-system/icons/check.svg?raw';
+
+const withAttrs = (svg: string, attrs: string) => svg.replace('<svg', `<svg ${attrs}`);
+const check = (className: string) => withAttrs(checkIconRaw, `class="${className}"`);
+
+interface Directive {
+  code: string;
+  description: string;
+}
+
+const federationV1Directives: Directive[] = [
+  {
+    code: '@key',
+    description: 'Defines the primary key used to reference and merge a type across subgraphs.',
+  },
+  {
+    code: '@extends',
+    description: 'Marks a type as an extension of one owned by another subgraph.',
+  },
+  {
+    code: '@external',
+    description: 'Marks a field as owned by another subgraph, required for key or provided fields.',
+  },
+  {
+    code: '@requires',
+    description: 'Specifies fields from other subgraphs needed to resolve a given field.',
+  },
+  {
+    code: '@provides',
+    description: 'Declares that a subgraph can resolve a field usually fetched elsewhere.',
+  },
+  {
+    code: '@tag',
+    description: 'Applies metadata to schema elements, used for contracts and access control.',
+  },
+];
+
+const federationV2Directives: Directive[] = [
+  {
+    code: '@shareable',
+    description: 'Allows a field to be resolved independently by multiple subgraphs.',
+  },
+  {
+    code: '@inaccessible',
+    description: 'Hides a field or type from the public API without removing it from subgraphs.',
+  },
+  {
+    code: '@override',
+    description: 'Transfers resolution of a field from one subgraph to another during migration.',
+  },
+  {
+    code: '@interfaceObject',
+    description: 'Lets a subgraph contribute fields to every implementer of an interface.',
+  },
+  {
+    code: '@composeDirective',
+    description: 'Preserves a custom directive through composition into the supergraph.',
+  },
+  {
+    code: '@authenticated',
+    description: 'Requires a validated request context before resolving a field or type.',
+  },
+  {
+    code: '@requiresScopes',
+    description: 'Enforces OAuth2 scopes on a field or type at the gateway.',
+  },
+];
+
+const planChecklist = [
+  'Federation v1 and v2 subgraph composition, mixed or matched',
+  'Unlimited subgraph publishes and schema checks',
+  'Self-host every component, or use Hive Cloud',
+  'Federated subscriptions over WebSocket and SSE',
+  'JWT authentication and role-based access control at the gateway',
+  'OpenTelemetry tracing and Prometheus metrics',
+  'Persisted documents and incremental delivery (@defer / @stream)',
+];
+
+const faqs: [string, string][] = [
+  [
+    'Does Hive Console support both Apollo Federation v1 and v2?',
+    'Yes. The schema registry composes subgraphs written for either version - even mixed together in the same supergraph - and validates every directive before it reaches production.',
+  ],
+  [
+    'Is your Federation composition open source?',
+    'Yes. Composition is powered by <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://github.com/graphql-hive/federation-composition" target="_blank" rel="noreferrer">federation-composition</a>, our own open-source, MIT-licensed implementation of the Federation v1 and v2 composition algorithm. It\'s not a wrapper around a vendor\'s closed-source binary.',
+  ],
+  [
+    'Do I have to migrate every subgraph to v2 at once?',
+    'No. Federation v1 and v2 subgraphs can coexist in the same supergraph, so teams can migrate one subgraph at a time, at their own pace, without a big-bang rewrite.',
+  ],
+  [
+    'Which gateway executes the federated queries?',
+    "Hive Gateway and Hive Router, our open-source (MIT licensed) GraphQL routers, or any other Federation-compliant router of your choice. Our composition library emits a standard supergraph SDL, not a proprietary or vendor-specific format, so there's no lock-in to a specific gateway.",
+  ],
+  [
+    'How do you verify Federation spec compliance?',
+    'We maintain an open-source <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/hive/federation-gateway-audit" target="_blank" rel="noreferrer">Federation compatibility audit</a> that tests Hive Gateway and other gateways against the same directive and query-planning test suite.',
+  ],
+  [
+    'Is Federation support available on the free plan?',
+    'Yes. Federation v1 and v2 support, and every Hive Gateway feature, is unlimited on the free Hobby plan. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/pricing">Compare plans</a>.',
+  ],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <BaseHead
+      description="Hive Console supports Apollo Federation v1 and v2 out of the box, using our own open-source composition implementation that emits a standard supergraph SDL - not a vendor-specific format."
+      title="Federation v1 & v2 Support in Hive Console | Hive"
+    />
+  </head>
+  <body class="text-green-1000 bg-white font-sans [color-scheme:light]">
+    <SiteNavigation />
+    <main class="text-green-1000 light mx-auto max-w-360 overflow-hidden">
+      <!-- Hero -->
+      <div class="bg-green-1000 relative isolate flex max-w-360 flex-col gap-6 overflow-hidden rounded-3xl px-4 py-6 sm:pb-28 sm:pt-12 md:gap-8 lg:pb-[168px] lg:pt-24 mx-4 max-sm:mt-2 md:mx-6">
+        <div class="pointer-events-none absolute inset-0 overflow-hidden">
+          <svg
+            class="pointer-events-none absolute left-[-46px] top-[-20px] size-[200px] rotate-180 md:left-[-186px] md:top-[-76px] md:size-auto"
+            height="432"
+            preserveAspectRatio="xMidYMid meet"
+            viewBox="0 0 432 432"
+            width="432"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M.75 431v.25h90.24V160.868c0-38.596 31.282-69.878 69.878-69.878H431.25V.75H191.864a47.017 47.017 0 0 0-33.23 13.771l-68.07 68.071-7.972 7.971-68.07 68.071A47.018 47.018 0 0 0 .75 191.864V431Z"
+              fill="url(#fed-support-hero-arch-a)"
+              stroke="url(#fed-support-hero-arch-b)"
+              stroke-width=".5"
+            ></path>
+          </svg>
+          <svg
+            class="pointer-events-none absolute bottom-0 right-[-53px] size-[200px] md:-bottom-32 md:size-auto lg:bottom-0 lg:right-[-72px]"
+            height="432"
+            preserveAspectRatio="xMidYMid meet"
+            viewBox="0 0 432 432"
+            width="432"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M.75 431v.25h90.24V160.868c0-38.596 31.282-69.878 69.878-69.878H431.25V.75H191.864a47.017 47.017 0 0 0-33.23 13.771l-68.07 68.071-7.972 7.971-68.07 68.071A47.018 47.018 0 0 0 .75 191.864V431Z"
+              fill="url(#fed-support-hero-arch-a)"
+              stroke="url(#fed-support-hero-arch-b)"
+              stroke-width=".5"
+            ></path>
+          </svg>
+          <svg class="absolute -z-10" height="432" viewBox="0 0 432 432" width="432">
+            <defs>
+              <linearGradient
+                gradientUnits="userSpaceOnUse"
+                id="fed-support-hero-arch-a"
+                x1="48.5"
+                x2="302.5"
+                y1="53.5"
+                y2="341"
+              >
+                <stop stop-color="#fff" stop-opacity=".1"></stop>
+                <stop offset="1" stop-color="#fff" stop-opacity=".3"></stop>
+              </linearGradient>
+              <linearGradient
+                gradientUnits="userSpaceOnUse"
+                id="fed-support-hero-arch-b"
+                x1="1"
+                x2="431"
+                y1="1"
+                y2="431"
+              >
+                <stop stop-color="#fff" stop-opacity=".1"></stop>
+                <stop offset="1" stop-color="#fff" stop-opacity=".4"></stop>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+
+        <h1 class="group text-4xl leading-[1.2] md:text-[4rem] md:leading-[1.1875] tracking-[-0.64px] mx-auto max-w-3xl text-balance text-center text-white">
+          Federation support on the Hive Platform
+        </h1>
+        <p class="mx-auto w-[560px] max-w-[80%] text-center leading-6 text-white/80">
+          Compose, validate and evolve Apollo Federation v1 and v2 subgraphs into one supergraph -
+          served by Hive Gateway, Hive Router, Apollo Router or any Federation-compliant router of
+          your choice that supports Supergraph SDL.
+        </p>
+        <div class="relative z-10 mx-auto">
+          <span class="inline-flex items-center gap-2 text-nowrap rounded-3xl border border-white/30 bg-white/10 px-4 py-1.5 text-sm text-white">
+            <span class="inline-block size-2.5 shrink-0 rounded-full bg-positive-bright"></span>
+            Full v1 &amp; v2 support, free on every plan including Hobby
+          </span>
+        </div>
+        <div class="relative z-10 flex flex-col justify-center gap-2 px-0.5 sm:flex-row sm:gap-4">
+          <a
+            class="relative flex items-center justify-center gap-2 text-nowrap rounded-lg px-6 py-3 font-medium leading-6 text-green-1000 bg-primary hover:bg-white focus-visible:outline-4 focus-visible:outline-offset-0 focus-visible:outline-white/40 sm:w-fit"
+            href="https://app.graphql-hive.com/"
+            title="Get started with Hive for Apollo Federation"
+          >
+            <span class="absolute inset-0 rounded-lg border border-green-800"></span>
+            Get started for free
+          </a>
+          <a
+            class="relative flex items-center justify-center gap-2 text-nowrap rounded-lg px-6 py-3 font-medium leading-6 text-green-1000 bg-green-300 hover:bg-green-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-green-300/40 sm:w-fit"
+            data-contact-link
+            href="https://the-guild.dev/#talk-to-an-engineer"
+            title="Contact our experts to learn more about Federation support"
+          >
+            <span class="absolute inset-0 rounded-lg border border-green-800"></span>
+            Contact an Expert
+          </a>
+        </div>
+
+        <div class="pointer-events-none absolute inset-0 overflow-hidden">
+          <svg
+            class="pointer-events-none absolute right-0 top-[-22px] overflow-visible firefox-highlight-fix"
+            fill="#86B6C1"
+            height="674"
+            viewBox="0 0 895 674"
+            width="895"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <g filter="url(#fed-support-hero-highlight-blur)">
+              <path d="M350 280.534C350 296.208 356.24 311.261 367.33 322.351L453.447 408.468L463.532 418.553L549.649 504.67C560.739 515.76 575.792 522 591.466 522L894 522L894 408.468L552.251 408.468C503.249 408.468 463.532 368.751 463.532 319.749L463.532 -22L350 -22L350 280.534Z"></path>
+            </g>
+            <defs>
+              <filter
+                color-interpolation-filters="sRGB"
+                filterUnits="userSpaceOnUse"
+                height="1244"
+                id="fed-support-hero-highlight-blur"
+                width="1244"
+                x="-3.05176e-05"
+                y="-372"
+              >
+                <feFlood flood-opacity="0" result="BackgroundImageFix"></feFlood>
+                <feBlend
+                  in="SourceGraphic"
+                  in2="BackgroundImageFix"
+                  mode="normal"
+                  result="shape"
+                ></feBlend>
+                <feGaussianBlur result="effect1_foregroundBlur" stdDeviation="175"></feGaussianBlur>
+              </filter>
+            </defs>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Problem / Solution -->
+      <div class="relative mt-6 sm:mt-[-72px]">
+        <section class="border-beige-400 isolate mx-auto w-[1200px] max-w-full rounded-3xl bg-white sm:max-w-[calc(100%-4rem)] sm:border sm:p-6">
+          <div class="relative mx-auto grid w-[1200px] max-w-full grid-cols-1 gap-x-12 gap-y-8 px-4 py-6 md:grid-cols-2 md:px-0 md:py-12">
+            <div>
+              <h2 class="group text-2xl font-medium leading-[1.3] text-green-1000">The problem</h2>
+              <p class="mt-4 leading-6 text-green-800">
+                You are already using Federation v1 and want to adopt Federation v2 features.
+              </p>
+              <p class="mt-4 leading-6 text-green-800">
+                Most federation platforms forces a choice: pick them, then rebuild your gateway and
+                workflows around their vendor specific implementation.
+              </p>
+            </div>
+            <div>
+              <h2 class="group text-2xl font-medium leading-[1.3] text-green-1000">Our solution</h2>
+              <p class="mt-4 leading-6 text-green-800">
+                Hive Console composes Federation v1 and v2 subgraphs into a single supergraph and
+                validates all subgraphs for correctness.
+              </p>
+              <p class="mt-4 leading-6 text-green-800">
+                Composition itself runs on our own open-source implementation, which emits a
+                standard supergraph SDL rather than a vendor-specific format.
+              </p>
+              <p class="mt-4 leading-6 text-green-800">
+                Hive Gateway, Hive Router, Apollo Router or any Federation-compliant router, then
+                serves the result, with an open-source compliance audit to prove it.
+              </p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Migrate from Apollo Router -->
+      <GraphOSRouterMigrationSection />
+
+      <!-- Directive support -->
+      <section class="p-6 sm:py-20 md:py-24">
+        <h2 class="group text-4xl leading-[1.2] md:text-5xl md:leading-[1.16667] tracking-[-0.48px] text-balance text-center">
+          Directive support
+        </h2>
+        <p class="relative mx-auto mt-4 max-w-[700px] text-center text-green-800">
+          Federation v1 and v2 directives, fully supported by Hive Console's schema registry, Hive
+          Gateway and Hive Router.
+        </p>
+        <div class="bg-beige-100 mt-6 grid grid-cols-1 gap-8 rounded-3xl p-6 md:mt-16 md:grid-cols-2 md:gap-12 md:p-12">
+          <div>
+            <p class="text-sm font-medium uppercase tracking-wide text-green-700">Federation v1</p>
+            <ul class="mt-4 space-y-4">
+              {federationV1Directives.map(directive => (
+                <li class="flex items-start gap-3">
+                  <span class="bg-positive-100 text-positive-dark mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full">
+                    <Fragment set:html={check('size-3.5')} />
+                  </span>
+                  <div>
+                    <code class="font-mono text-green-1000">{directive.code}</code>
+                    <p class="mt-1 text-sm text-green-800">{directive.description}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <p class="text-sm font-medium uppercase tracking-wide text-green-700">Federation v2</p>
+            <ul class="mt-4 space-y-4">
+              {federationV2Directives.map(directive => (
+                <li class="flex items-start gap-3">
+                  <span class="bg-positive-100 text-positive-dark mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full">
+                    <Fragment set:html={check('size-3.5')} />
+                  </span>
+                  <div>
+                    <code class="font-mono text-green-1000">{directive.code}</code>
+                    <p class="mt-1 text-sm text-green-800">{directive.description}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Open-source composition -->
+      <section class="mx-4 mt-6 md:mx-6">
+        <div class="rounded-3xl border border-blue-200 bg-white p-6 md:p-12">
+          <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-[1fr_auto] md:items-center md:gap-12">
+            <div>
+              <p class="text-sm font-medium uppercase tracking-wide text-green-700">
+                Open source, not a black box
+              </p>
+              <h2 class="group mt-2 text-2xl leading-[1.3] tracking-[-0.2px] text-green-1000 md:text-[32px]">
+                We maintain our own composition implementation
+              </h2>
+              <p class="mt-4 leading-6 text-green-800">
+                Composition isn't a wrapper around a vendor's closed-source binary.{' '}
+                <code class="font-mono text-green-1000">federation-composition</code> is our own
+                open-source, MIT-licensed implementation of the Federation v1 and v2 composition
+                algorithm, and it emits a standard supergraph SDL - not a proprietary or
+                vendor-specific format - so the output runs on Hive Gateway, Apollo Router, Hive
+                Router or any other Federation-compliant router.
+              </p>
+            </div>
+            <a
+              class="relative flex items-center justify-center gap-2 text-nowrap rounded-lg px-6 py-3 font-medium leading-6 text-white bg-green-800 hover:bg-green-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-green-800/40 md:w-fit"
+              href="https://github.com/graphql-hive/federation-composition"
+              target="_blank"
+              rel="noreferrer"
+              title="View the federation-composition source on GitHub"
+            >
+              <span class="absolute inset-0 rounded-lg border border-green-800"></span>
+              <svg fill="currentColor" height="20" viewBox="0 0 24 24" width="20">
+                <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"></path>
+              </svg>
+              graphql-hive/federation-composition
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <FederationCompatibleBenchmarksSection class="mx-4 md:mx-6" />
+
+      <!-- Complete support on every plan -->
+      <section class="bg-beige-100 rounded-3xl px-4 py-6 sm:py-16 md:px-12 md:py-20 mx-4 md:mx-6">
+        <div class="mx-auto max-w-[880px] text-center">
+          <h2 class="group text-4xl leading-[1.2] md:text-5xl md:leading-[1.16667] tracking-[-0.48px] text-balance">
+            Complete Federation support, on every plan
+          </h2>
+          <p class="mt-4 text-green-800">
+            No feature gating, no "enterprise-only" directives - Federation support is unlimited
+            from the free Hobby plan up.
+          </p>
+        </div>
+        <ul class="mx-auto mt-8 grid max-w-[900px] grid-cols-1 gap-x-8 gap-y-4 md:mt-12 md:grid-cols-2">
+          {planChecklist.map(item => (
+            <li class="flex items-start gap-3">
+              <span class="bg-positive-100 text-positive-dark mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full">
+                <Fragment set:html={check('size-3.5')} />
+              </span>
+              <span class="text-green-800">{item}</span>
+            </li>
+          ))}
+        </ul>
+        <div class="mt-8 text-center md:mt-12">
+          <a
+            class="relative inline-flex items-center justify-center gap-2 text-nowrap rounded-lg px-6 py-3 font-medium leading-6 text-green-1000 bg-transparent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-green-800"
+            href={withBase('/pricing')}
+          >
+            <span class="absolute inset-0 rounded-lg border border-green-800"></span>
+            Compare plans
+          </a>
+        </div>
+      </section>
+
+      <!-- Good fit -->
+      <section class="p-6 sm:py-20 md:py-24">
+        <h2 class="group text-4xl leading-[1.2] md:text-5xl md:leading-[1.16667] tracking-[-0.48px] text-balance text-center">
+          Where teams use Hive's Federation support
+        </h2>
+        <ul class="mt-6 flex flex-row flex-wrap justify-center gap-2 md:mt-16 md:gap-6">
+          <li class="flex-1 rounded-2xl md:rounded-3xl bg-beige-100 p-6 md:p-12">
+            <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+              Migrating from v1 to v2
+            </h3>
+            <div class="mt-2 space-y-2 text-green-800 md:mt-4">
+              <p>
+                Adopt v2 directives like <code class="font-mono text-green-1000">@shareable</code>{' '}
+                and <code class="font-mono text-green-1000">@override</code> one subgraph at a time.
+                Schema checks catch breaking changes before you publish, so there's no need for a
+                big-bang cutover.
+              </p>
+            </div>
+          </li>
+          <li class="flex-1 basis-full rounded-2xl md:basis-0 md:rounded-3xl bg-beige-100 p-6 md:p-12">
+            <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+              Multi-team, mixed versions
+            </h3>
+            <div class="mt-2 space-y-2 text-green-800 md:mt-4">
+              <p>
+                Legacy teams keep shipping v1 subgraphs while newer services adopt v2 features. The
+                schema registry composes both into a single, consistent supergraph.
+              </p>
+            </div>
+          </li>
+          <li class="flex-1 basis-full rounded-2xl md:rounded-3xl lg:basis-0 bg-beige-100 p-6 md:p-12">
+            <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+              Choosing your own gateway
+            </h3>
+            <div class="mt-2 space-y-2 text-green-800 md:mt-4">
+              <p>
+                Our open-source{' '}
+                <code class="font-mono text-green-1000">federation-composition</code> library
+                outputs a standard supergraph SDL, not a vendor-specific format. Run it with Hive
+                Gateway, Hive Router, Apollo Router, or bring any other Federation-compliant router
+                - there's no vendor lock-in.
+              </p>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <FrequentlyAskedQuestions
+        faqs={faqs}
+        heading="Frequently Asked Questions About Federation Support"
+        class="mx-4 md:mx-6"
+      />
+
+      <ExploreMainProductCards class="max-lg:mx-4 max-lg:my-8" />
+
+      <GetYourAPIGameRightSection class="mx-4 mb-6 md:mx-6" />
+    </main>
+
+    <SiteFooter />
+
+    <script>
+      document.querySelectorAll<HTMLAnchorElement>('[data-contact-link]').forEach(link => {
+        link.addEventListener('click', event => {
+          const crisp = (
+            globalThis as typeof globalThis & {
+              $crisp?: { push(args: unknown[]): void };
+            }
+          ).$crisp;
+          if (crisp) {
+            crisp.push(['do', 'chat:open']);
+            event.preventDefault();
+          }
+        });
+      });
+    </script>
+  </body>
+</html>
