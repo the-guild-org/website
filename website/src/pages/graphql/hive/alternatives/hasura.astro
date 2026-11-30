@@ -69,15 +69,15 @@ const comparisonRows: ComparisonRow[] = [
   },
   {
     feature: 'Generated CRUD API over a database',
-    hive: 'Not built in. Keep Hasura as a subgraph, or serve the database with a tool such as PostGraphile behind Hive',
-    hasura: 'Yes - this is what Hasura is best at',
+    hive: 'Through GraphQL Mesh, which generates a Federation subgraph from PostgreSQL (built on PostGraphile), MySQL, SQLite or Neo4j. Or keep Hasura as a subgraph',
+    hasura: 'Yes - built in, and what Hasura is best known for',
   },
 ];
 
 const faqs: [string, string][] = [
   [
     'Is Hive a drop-in replacement for Hasura?',
-    'No, and it does not need to be. Hasura generates a GraphQL API from your database; Hive is the federation layer in front of GraphQL services: a schema registry, a router and a gateway. Hive replaces the parts of Hasura that act as a gateway and a registry - remote schemas, remote relationships, schema diffs - and lets you keep Hasura as one subgraph for as long as you want the generated API.',
+    'No, and it does not need to be. Hasura generates a GraphQL API from your database; Hive is the federation layer in front of GraphQL services: a schema registry, a router and a gateway. Hive replaces the parts of Hasura that act as a gateway and a registry - remote schemas, remote relationships, schema diffs. For the generated API, GraphQL Mesh can generate a subgraph from your database, or you can keep Hasura as one subgraph for as long as you like.',
   ],
   [
     'Can I migrate from Hasura incrementally?',
@@ -97,7 +97,7 @@ const faqs: [string, string][] = [
   ],
   [
     'What replaces the auto-generated CRUD API?',
-    'Hive does not generate an API from a database. You have three options, and you can mix them: keep Hasura as a subgraph for the tables that are fine as generated CRUD, serve Postgres with an open-source tool such as PostGraphile as a subgraph, or write the subgraphs that carry real business logic yourself with <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/yoga-server">GraphQL Yoga</a> or any GraphQL server.',
+    '<a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/mesh">GraphQL Mesh</a>, The Guild\'s open-source framework that turns a data source into a Federation subgraph. It generates a GraphQL schema from <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/mesh/v1/source-handlers/postgres">PostgreSQL</a> (built on PostGraphile), <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/mesh/v1/source-handlers/mysql">MySQL</a>, SQLite and Neo4j, and from REST, gRPC and SOAP services. You can mix approaches: generate the subgraph for tables that are fine as CRUD, keep Hasura as a subgraph where it already works, and write the subgraphs that carry real business logic yourself with <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/yoga-server">GraphQL Yoga</a> or any GraphQL server.',
   ],
   [
     'What replaces Hasura remote schemas and remote relationships?',
@@ -201,7 +201,8 @@ const faqs: [string, string][] = [
         <p class="mx-auto w-[640px] max-w-[80%] text-center leading-6 text-white/80">
           Hive is an MIT-licensed GraphQL federation platform: a schema registry, a router and a
           gateway you can self-host in full. Keep your database and keep Hasura running as a
-          subgraph on day one, then replace it piece by piece, in code you own.
+          subgraph on day one, then replace it piece by piece, with GraphQL Mesh generating
+          subgraphs from your database and services.
         </p>
         <div class="relative z-10 mx-auto max-w-full px-2">
           <span class="inline-flex max-w-full items-center gap-2 rounded-3xl border border-white/30 bg-white/10 px-4 py-1.5 text-left text-sm text-white sm:text-nowrap">
@@ -371,7 +372,8 @@ const faqs: [string, string][] = [
             <p class="mt-2 text-green-800">
               Turn remote schemas into subgraphs, Actions into resolvers, and the tables with real
               business logic into services you own. Use usage insights to see which fields are safe
-              to move, and leave plain CRUD in Hasura for as long as it earns its place.
+              to move. For plain CRUD, generate a subgraph from the database with GraphQL Mesh, or
+              leave it in Hasura for as long as it earns its place.
             </p>
           </li>
         </ol>
@@ -383,8 +385,7 @@ const faqs: [string, string][] = [
           Hive vs Hasura
         </h2>
         <p class="relative mx-auto mt-4 max-w-[700px] text-center text-green-800">
-          They solve different halves of the problem. This is where they differ, including what
-          Hasura does that Hive does not.
+          Where the two differ, from licensing and self-hosting to how each composes a graph.
         </p>
         <div class="hive-focus nextra-scrollbar border-beige-400 mt-6 overflow-x-auto rounded-2xl border md:mt-16 max-sm:-mx-4">
           <table class="w-full min-w-[640px] border-collapse text-left">
