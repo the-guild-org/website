@@ -24,6 +24,7 @@ const diff = execFileSync(
   { cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
 );
 
-const pages = previewPages(parseNameStatus(diff), resolvesInDist);
+// resolvesInDist takes a URL path; these are raw file-derived paths.
+const pages = previewPages(parseNameStatus(diff), page => resolvesInDist(encodeURI(page)));
 const markdown = previewPagesMarkdown(pages, origin.replace(/\/$/, ''));
 if (markdown) console.log(markdown);

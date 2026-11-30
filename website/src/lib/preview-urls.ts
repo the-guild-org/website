@@ -26,15 +26,20 @@ export interface PreviewPages {
 
 /** Links shown outright; the rest of a list is folded away. */
 const VISIBLE_LINKS = 20;
-/** Links per list at most: a comment body is capped at 65,536 characters. */
+/** Links per list at most, shown and folded together. */
 const MAX_LINKS = 150;
+/** A comment body is capped at 65,536 characters; the rest of it is short. */
+const MAX_LENGTH = 60_000;
 
 const SOURCE_ROOT = 'website/src/';
 const HIVE_CONTENT_ROOT = 'hive/documentation/content/';
 /** Hive content directory -> where its entries are served. */
 const HIVE_SECTIONS = ['docs', 'blog', 'case-studies', 'product-updates'];
 
-const stripIndex = (path: string) => path.replace(/(^|\/)index$/, '');
+/** "guides/index" is served at "guides". */
+const stripIndex = (path: string) => path.replace(/\/index$/, '');
+/** The same, and an "index" at the root is the root itself. */
+const stripAnyIndex = (path: string) => path.replace(/(^|\/)index$/, '');
 
 /** Parses `git diff --name-status --no-renames -z`. */
 export function parseNameStatus(output: string): FileChange[] {
@@ -58,7 +63,7 @@ export function pageForSourceFile(file: string): string | undefined {
   // A static page. Dynamic routes ([slug].astro) render content listed below.
   const page = source.match(/^pages\/(.+)\.astro$/)?.[1];
   if (page !== undefined) {
-    return page.includes('[') ? undefined : `/${stripIndex(page)}`;
+    return page.includes('[') ? undefined : `/${stripAnyIndex(page)}`;
   }
 
   const markdown = source.match(/^(.+)\.mdx?$/)?.[1];
@@ -67,13 +72,14 @@ export function pageForSourceFile(file: string): string | undefined {
   // Folders starting with "_" are left out of the blog collection.
   const post = markdown.match(/^content\/blog\/(.+)$/)?.[1];
   if (post !== undefined) {
-    return /(^|\/)_/.test(post) ? undefined : `/blog/${stripIndex(post)}`;
+    return /(^|\/)_[^/]*\//.test(post) ? undefined : `/blog/${stripIndex(post)}`;
   }
 
   if (markdown.startsWith(HIVE_CONTENT_ROOT)) {
     const [section, ...rest] = markdown.slice(HIVE_CONTENT_ROOT.length).split('/');
     if (!HIVE_SECTIONS.includes(section) || rest.length === 0) return undefined;
-    const entry = stripIndex(rest.join('/'));
+    // Only the docs route serves a root index.mdx at the section root.
+    const entry = (section === 'docs' ? stripAnyIndex : stripIndex)(rest.join('/'));
     return `${basePath}/${section}${entry ? `/${entry}` : ''}`;
   }
 
@@ -107,14 +113,31 @@ export function previewPages(
   return { added: [...added].sort(), changed: [...changed].sort(), otherSourceFiles };
 }
 
-function linkList(title: string, pages: string[], origin: string): string[] {
+/**
+ * A path as a link destination: each segment encoded, so a "#" or "?" in a
+ * file name stays part of the path, and parentheses cannot end the link.
+ */
+const encodePath = (page: string) =>
+  page
+    .split('/')
+    .map(segment =>
+      encodeURIComponent(segment).replace(
+        /[()]/g,
+        char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+      ),
+    )
+    .join('/');
+
+function linkList(title: string, pages: string[], origin: string, maxLinks: number): string[] {
   if (pages.length === 0) return [];
-  const link = (page: string) => `- [\`${page}\`](${origin}${encodeURI(page)})`;
-  const visible = pages.slice(0, VISIBLE_LINKS).map(link);
-  const folded = pages.slice(VISIBLE_LINKS, MAX_LINKS).map(link);
+  const link = (page: string) =>
+    `- [\`${page.replaceAll('`', "'")}\`](${origin}${encodePath(page)})`;
+  const visible = pages.slice(0, Math.min(VISIBLE_LINKS, maxLinks)).map(link);
+  const folded = pages.slice(VISIBLE_LINKS, maxLinks).map(link);
   const unlisted = pages.length - visible.length - folded.length;
 
-  const lines = [`**${title} (${pages.length})**`, '', ...visible];
+  const lines = [`**${title} (${pages.length})**`];
+  if (visible.length > 0) lines.push('', ...visible);
   if (folded.length > 0) {
     lines.push(
       '',
@@ -125,7 +148,9 @@ function linkList(title: string, pages: string[], origin: string): string[] {
       '</details>',
     );
   }
-  if (unlisted > 0) lines.push('', `…and ${unlisted} more not listed.`);
+  if (unlisted > 0) {
+    lines.push('', visible.length > 0 ? `…and ${unlisted} more not listed.` : 'Too many to list.');
+  }
   return [...lines, ''];
 }
 
@@ -134,9 +159,18 @@ function linkList(title: string, pages: string[], origin: string): string[] {
  * deployment at `origin`. Empty when the pull request touches no source file.
  */
 export function previewPagesMarkdown(pages: PreviewPages, origin: string): string {
+  // Fewer links, then none, if very long paths would overflow the comment.
+  for (const maxLinks of [MAX_LINKS, VISIBLE_LINKS]) {
+    const markdown = renderPages(pages, origin, maxLinks);
+    if (markdown.length <= MAX_LENGTH) return markdown;
+  }
+  return renderPages(pages, origin, 0);
+}
+
+function renderPages(pages: PreviewPages, origin: string, maxLinks: number): string {
   const lines = [
-    ...linkList('New pages', pages.added, origin),
-    ...linkList('Changed pages', pages.changed, origin),
+    ...linkList('New pages', pages.added, origin, maxLinks),
+    ...linkList('Changed pages', pages.changed, origin, maxLinks),
   ];
   if (pages.otherSourceFiles > 0) {
     const listed = lines.length > 0;

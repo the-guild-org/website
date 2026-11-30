@@ -44,6 +44,10 @@ test.each([
     'website/src/hive/documentation/content/product-updates/2026-01-01-thing/index.mdx',
     '/graphql/hive/product-updates/2026-01-01-thing',
   ],
+  // Only docs serves a root index at the section root; elsewhere that is the listing page.
+  ['website/src/hive/documentation/content/blog/index.mdx', '/graphql/hive/blog/index'],
+  ['website/src/content/blog/index.mdx', '/blog/index'],
+  ['website/src/content/blog/_note.mdx', '/blog/_note'],
 ])('%s is the page %s', (file, page) => {
   expect(pageForSourceFile(file)).toBe(page);
 });
@@ -124,4 +128,48 @@ test('a long list is folded, and capped to fit a comment', () => {
   expect(markdown.indexOf('/p019')).toBeLessThan(markdown.indexOf('<details>'));
   expect(markdown.indexOf('/p020')).toBeGreaterThan(markdown.indexOf('<details>'));
   expect(markdown).not.toContain('/p150');
+});
+
+test('a page both added and modified is listed once, as new', () => {
+  expect(
+    previewPages(
+      [
+        { status: 'M', file: 'website/src/content/blog/post/index.mdx' },
+        { status: 'A', file: 'website/src/content/blog/post.mdx' },
+      ],
+      allBuilt,
+    ),
+  ).toEqual({ added: ['/blog/post'], changed: [], otherSourceFiles: 0 });
+});
+
+test('characters that would break a link are encoded', () => {
+  expect(
+    previewPagesMarkdown(
+      { added: ['/docs/c#-guide (v2)?'], changed: [], otherSourceFiles: 0 },
+      ORIGIN,
+    ),
+  ).toContain(`- [\`/docs/c#-guide (v2)?\`](${ORIGIN}/docs/c%23-guide%20%28v2%29%3F)`);
+});
+
+test('links are dropped before the comment grows past its size limit', () => {
+  const long = (prefix: string) =>
+    Array.from({ length: 150 }, (_, i) => `/${prefix}${i}/${'x'.repeat(200)}`);
+  const some = previewPagesMarkdown(
+    { added: long('a'), changed: long('c'), otherSourceFiles: 0 },
+    ORIGIN,
+  );
+  expect(some.length).toBeLessThan(60_000);
+  expect(some).toContain('…and 130 more not listed.');
+  expect(some).not.toContain('<details>');
+
+  const huge = Array.from({ length: 40 }, (_, i) => `/${i}/${'x'.repeat(2000)}`);
+  expect(previewPagesMarkdown({ added: huge, changed: [], otherSourceFiles: 3 }, ORIGIN)).toBe(
+    [
+      '**New pages (40)**',
+      '',
+      'Too many to list.',
+      '',
+      '3 other files under `website/src` changed (components, layouts, assets...) and may affect pages not listed here.',
+    ].join('\n'),
+  );
 });
