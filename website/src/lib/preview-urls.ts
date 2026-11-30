@@ -41,6 +41,23 @@ const stripIndex = (path: string) => path.replace(/\/index$/, '');
 /** The same, and an "index" at the root is the root itself. */
 const stripAnyIndex = (path: string) => path.replace(/(^|\/)index$/, '');
 
+/**
+ * The id Astro's default loader gives a blog post: each path segment
+ * lowercased, punctuation dropped and spaces turned into dashes, so
+ * "Some Post.v2" is served at "some-postv2". A `slug` in the frontmatter
+ * would override it; no post sets one, and such a post is only left unlinked.
+ */
+const slugify = (path: string) =>
+  path
+    .split('/')
+    .map(segment =>
+      segment
+        .toLowerCase()
+        .replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, '')
+        .replaceAll(' ', '-'),
+    )
+    .join('/');
+
 /** Parses `git diff --name-status --no-renames -z`. */
 export function parseNameStatus(output: string): FileChange[] {
   const fields = output.split('\0').filter(Boolean);
@@ -72,7 +89,7 @@ export function pageForSourceFile(file: string): string | undefined {
   // Folders starting with "_" are left out of the blog collection.
   const post = markdown.match(/^content\/blog\/(.+)$/)?.[1];
   if (post !== undefined) {
-    return /(^|\/)_[^/]*\//.test(post) ? undefined : `/blog/${stripIndex(post)}`;
+    return /(^|\/)_[^/]*\//.test(post) ? undefined : `/blog/${stripIndex(slugify(post))}`;
   }
 
   if (markdown.startsWith(HIVE_CONTENT_ROOT)) {
@@ -100,11 +117,16 @@ export function previewPages(
   let otherSourceFiles = 0;
 
   for (const { file, status } of changes) {
-    if (status !== 'A' && status !== 'M') continue;
+    if (status !== 'A' && status !== 'M' && status !== 'D') continue;
     const page = pageForSourceFile(file);
-    if (page !== undefined && isBuilt(page)) {
+    if (status === 'D') {
+      // A deleted page has nothing to link; a deleted component still counts.
+      if (page !== undefined) continue;
+    } else if (page !== undefined && isBuilt(page)) {
       (status === 'A' ? added : changed).add(page);
-    } else if (file.startsWith(SOURCE_ROOT) && !/\.test\.ts$/.test(file)) {
+      continue;
+    }
+    if (file.startsWith(SOURCE_ROOT) && !/\.test\.ts$/.test(file)) {
       otherSourceFiles++;
     }
   }

@@ -48,6 +48,9 @@ test.each([
   ['website/src/hive/documentation/content/blog/index.mdx', '/graphql/hive/blog/index'],
   ['website/src/content/blog/index.mdx', '/blog/index'],
   ['website/src/content/blog/_note.mdx', '/blog/_note'],
+  // The Guild blog's ids are slugified; Hive's keep the file name.
+  ['website/src/content/blog/Some Post.v2.mdx', '/blog/some-postv2'],
+  ['website/src/content/blog/GraphQL_Tips/index.mdx', '/blog/graphql_tips'],
 ])('%s is the page %s', (file, page) => {
   expect(pageForSourceFile(file)).toBe(page);
 });
@@ -172,4 +175,17 @@ test('links are dropped before the comment grows past its size limit', () => {
       '3 other files under `website/src` changed (components, layouts, assets...) and may affect pages not listed here.',
     ].join('\n'),
   );
+});
+
+test('a deleted shared file is counted, a deleted page is neither linked nor counted', () => {
+  expect(
+    previewPages(
+      [
+        { status: 'D', file: 'website/src/hive/components/Section.astro' },
+        { status: 'D', file: 'website/src/content/blog/old-post.mdx' },
+        { status: 'D', file: 'website/src/lib/indexnow.test.ts' },
+      ],
+      allBuilt,
+    ),
+  ).toEqual({ added: [], changed: [], otherSourceFiles: 1 });
 });
