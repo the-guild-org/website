@@ -75,6 +75,18 @@ const federationV2Directives: Directive[] = [
     code: '@requiresScopes',
     description: 'Enforces OAuth2 scopes on a field or type at the gateway.',
   },
+  {
+    code: '@policy',
+    description: 'Delegates the access decision for a field or type to your own policy service.',
+  },
+  {
+    code: '@cost',
+    description: 'Assigns a weight to a field or type for demand control and cost limits.',
+  },
+  {
+    code: '@listSize',
+    description: 'Tells demand control how many items a list field is expected to return.',
+  },
 ];
 
 const planChecklist = [
@@ -90,7 +102,11 @@ const planChecklist = [
 const faqs: [string, string][] = [
   [
     'Does Hive Console support both Apollo Federation v1 and v2?',
-    'Yes. The schema registry composes subgraphs written for either version - even mixed together in the same supergraph - and validates every directive before it reaches production.',
+    'Yes. The schema registry composes subgraphs written for Federation v1 and for v2.0 through v2.9 - even mixed together in the same supergraph - and validates every directive before it reaches production.',
+  ],
+  [
+    'Which Federation v2 directives does Hive support?',
+    'Hive composes <code class="font-mono text-green-1000">@key</code>, <code class="font-mono text-green-1000">@shareable</code>, <code class="font-mono text-green-1000">@inaccessible</code>, <code class="font-mono text-green-1000">@override</code> (including progressive override), <code class="font-mono text-green-1000">@interfaceObject</code>, <code class="font-mono text-green-1000">@composeDirective</code>, <code class="font-mono text-green-1000">@authenticated</code>, <code class="font-mono text-green-1000">@requiresScopes</code>, <code class="font-mono text-green-1000">@policy</code>, <code class="font-mono text-green-1000">@cost</code> and <code class="font-mono text-green-1000">@listSize</code>, along with the Federation v1 directives. Apollo Connectors and <code class="font-mono text-green-1000">@cacheTag</code> are not supported yet.',
   ],
   [
     'Is your Federation composition open source?',
@@ -102,7 +118,7 @@ const faqs: [string, string][] = [
   ],
   [
     'Which gateway executes the federated queries?',
-    "Hive Gateway and Hive Router, our open-source (MIT licensed) GraphQL routers, or any other Federation-compliant router of your choice. Our composition library emits a standard supergraph SDL, not a proprietary or vendor-specific format, so there's no lock-in to a specific gateway.",
+    'Hive Gateway and Hive Router, our open-source (MIT licensed) GraphQL routers, or any other Federation-compliant router of your choice. Hive Gateway serves Federation v1 and v2 supergraphs, and <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/docs/router/compatibility">Hive Router serves Federation v2, up to v2.9</a>. Our composition library emits a standard supergraph SDL, not a proprietary or vendor-specific format, so there is no lock-in to a specific gateway.',
   ],
   [
     'How do you verify Federation spec compliance?',
@@ -121,8 +137,8 @@ const faqs: [string, string][] = [
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width" />
     <BaseHead
-      description="Hive Console supports Apollo Federation v1 and v2 out of the box, using our own open-source composition implementation that emits a standard supergraph SDL - not a vendor-specific format."
-      title="Federation v1 & v2 Support in Hive Console | Hive"
+      description="Hive supports Apollo Federation v1 and v2, up to v2.9, with its own MIT-licensed composition that emits a standard supergraph SDL. See every directive supported."
+      title="Apollo Federation v1 & v2 Support | Hive"
     />
   </head>
   <body class="text-green-1000 bg-white font-sans [color-scheme:light]">
@@ -190,15 +206,15 @@ const faqs: [string, string][] = [
         </div>
 
         <h1 class="group text-4xl leading-[1.2] md:text-[4rem] md:leading-[1.1875] tracking-[-0.64px] mx-auto max-w-3xl text-balance text-center text-white">
-          Federation support on the Hive Platform
+          Apollo Federation v1 and v2 support in Hive
         </h1>
         <p class="mx-auto w-[560px] max-w-[80%] text-center leading-6 text-white/80">
           Compose, validate and evolve Apollo Federation v1 and v2 subgraphs into one supergraph -
           served by Hive Gateway, Hive Router, Apollo Router or any Federation-compliant router of
           your choice that supports Supergraph SDL.
         </p>
-        <div class="relative z-10 mx-auto">
-          <span class="inline-flex items-center gap-2 text-nowrap rounded-3xl border border-white/30 bg-white/10 px-4 py-1.5 text-sm text-white">
+        <div class="relative z-10 mx-auto max-w-full px-2">
+          <span class="inline-flex max-w-full items-center gap-2 rounded-3xl border border-white/30 bg-white/10 px-4 py-1.5 text-left text-sm text-white sm:text-nowrap">
             <span class="inline-block size-2.5 shrink-0 rounded-full bg-positive-bright"></span>
             Full v1 &amp; v2 support, free on every plan including Hobby
           </span>
@@ -269,8 +285,8 @@ const faqs: [string, string][] = [
                 You are already using Federation v1 and want to adopt Federation v2 features.
               </p>
               <p class="mt-4 leading-6 text-green-800">
-                Most federation platforms forces a choice: pick them, then rebuild your gateway and
-                workflows around their vendor specific implementation.
+                Most federation platforms force a choice: pick them, then rebuild your gateway and
+                workflows around their vendor-specific implementation.
               </p>
             </div>
             <div>
@@ -371,7 +387,7 @@ const faqs: [string, string][] = [
               <svg fill="currentColor" height="20" viewBox="0 0 24 24" width="20">
                 <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"></path>
               </svg>
-              graphql-hive/federation-composition
+              View the source on GitHub
             </a>
           </div>
         </div>

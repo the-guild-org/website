@@ -34,7 +34,8 @@ const comparisonRows: ComparisonRow[] = [
   {
     feature: 'Schema registry / control plane',
     hive: 'Open source, self-hostable (Hive Console) or Hive Cloud',
-    apollo: 'Closed-source SaaS (GraphOS Studio), no self-hosted option',
+    apollo:
+      'Hosted service (GraphOS Studio); source not published, no documented self-hosted option',
   },
   {
     feature: 'Migrating the router',
@@ -43,7 +44,7 @@ const comparisonRows: ComparisonRow[] = [
   },
   {
     feature: 'Federation v1 & v2 support',
-    hive: 'Yes',
+    hive: 'Yes. Composition and Hive Gateway cover v1 and v2; Hive Router serves v2, up to v2.9',
     apollo: 'Yes',
   },
   {
@@ -53,29 +54,39 @@ const comparisonRows: ComparisonRow[] = [
   },
   {
     feature: 'Feature availability by plan',
-    hive: 'Full router and schema registry feature set on every plan, including the free Hobby tier',
+    hive: 'Every router and schema registry feature on every plan, including the free Hobby tier. The router needs no license key and no connection to Hive',
     apollo:
-      'Several Router features (subscriptions, JWT auth, field authorization, demand control) are "GraphOS Router licensed features" gated to paid plans',
+      'Subscriptions, JWT authentication, authorization directives, demand control and more are "licensed GraphOS Router features": the router must be connected to a GraphOS plan with a graph API key, and the self-hosted router is rate limited on the Free plan',
   },
   {
     feature: 'Team size / seats',
     hive: 'Unlimited seats on every plan - never billed per user',
-    apollo: 'User accounts capped per tier (e.g. 10 on Developer, 30 on Standard)',
+    apollo: 'Users capped per plan: up to 3 on Free, 10 on Developer and 30 on Standard',
   },
   {
     feature: 'SSO and provisioning',
     hive: 'OIDC single sign-on and SCIM user provisioning, free on every plan',
-    apollo: 'SSO / IDP integration reserved for the Standard tier and up',
+    apollo: 'SSO and SAML listed for the Standard and Enterprise plans only',
+  },
+  {
+    feature: 'Federation compatibility, tested in the open',
+    hive: 'Hive Router passes all 210 test cases of the open Federation Gateway Audit',
+    apollo: 'Apollo Router passes 200 of 210 in the same audit',
+  },
+  {
+    feature: 'Try it without migrating',
+    hive: 'Hive Router can load the supergraph straight from GraphOS, so you can run it next to Apollo Router before changing anything',
+    apollo: '-',
   },
 ];
 
 const paywallFreeFeatures = [
   'Federated subscriptions over WebSocket and SSE',
   'JWT authentication and field/type-level authorization',
-  'Rate limiting, demand control, and response caching',
+  'Demand control, operation limits, and persisted documents',
   'Custom plugins, OpenTelemetry tracing, and Prometheus metrics',
   'Unlimited subgraph publishes, schema checks, and schema contracts',
-  'Persisted documents and schema linting',
+  'Schema linting, app deployments, and usage insights',
   'Unlimited seats - no per-user or per-seat pricing',
   'OIDC single sign-on and SCIM user provisioning',
 ];
@@ -87,7 +98,7 @@ const faqs: [string, string][] = [
   ],
   [
     'Does Hive gate router or schema registry features behind a paywall?',
-    'No. Every Hive Console plan, including the free Hobby tier, includes the full router and schema registry feature set - subscriptions, JWT authentication, rate limiting, schema checks, contracts, and more. Apollo documents several of these as <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://www.apollographql.com/docs/graphos/reference/router/graphos-features" target="_blank" rel="noreferrer">"GraphOS Router licensed features"</a> that require a paid plan to unlock.',
+    'No. Every Hive Console plan, including the free Hobby tier, includes the full router and schema registry feature set - subscriptions, JWT authentication, authorization directives, demand control, schema checks, contracts, and more. Hive Router and Hive Gateway need no license key and run without any connection to Hive. Apollo documents several of the same features as <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://www.apollographql.com/docs/graphos/routing/graphos-features" target="_blank" rel="noreferrer">"licensed GraphOS Router features"</a>, which work only when the router is connected to a GraphOS plan with a graph API key; on the Free plan the self-hosted router is <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://www.apollographql.com/pricing" target="_blank" rel="noreferrer">rate limited</a>.',
   ],
   [
     'Is Hive priced per seat, and are OIDC/SCIM enterprise features?',
@@ -99,15 +110,27 @@ const faqs: [string, string][] = [
   ],
   [
     "Can I self-host GraphOS's schema registry?",
-    'No, GraphOS Studio is a closed-source, cloud-only product. Hive Console, our schema registry, is open source and can be fully self-hosted, or you can use Hive Cloud.',
+    'Apollo does not publish the source of GraphOS Studio and documents no self-hosted option for it; only the router can be self-hosted. Hive Console, our schema registry, is open source and can be fully self-hosted, or you can use Hive Cloud.',
   ],
   [
     'Do I have to migrate my router the same day I leave GraphOS?',
     'No. Because composition emits a standard supergraph SDL, you can adopt Hive\'s schema registry and composition first, keep Apollo Router serving traffic, and cut over to Hive Gateway or Hive Router later - on your own timeline. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/federation-support#migrate-at-your-own-pace">Read more about migrating at your own pace</a>.',
   ],
   [
+    'How do I migrate from Apollo GraphOS to Hive?',
+    'Publish your subgraphs to Hive with <code class="font-mono text-green-1000">hive schema:publish</code>, replace <code class="font-mono text-green-1000">rover subgraph check</code> with <code class="font-mono text-green-1000">hive schema:check</code> in CI, and point your router at the supergraph Hive composes. Your subgraphs do not change, and Apollo Router can keep serving traffic. The <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/docs/use-cases/apollo-graphos">Apollo GraphOS migration guide</a> maps every GraphOS concept to its Hive counterpart and walks through each step.',
+  ],
+  [
+    'Can I try Hive Router before I leave GraphOS?',
+    'Yes. Hive Router can load the supergraph directly from GraphOS: set <code class="font-mono text-green-1000">supergraph.source</code> to <code class="font-mono text-green-1000">apollo_graphos</code> with your graph ref and API key, run it next to Apollo Router, and compare responses, latency and memory. See <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/docs/use-cases/apollo-router">Hive Router as an alternative to Apollo Router</a>.',
+  ],
+  [
+    'Can I move my Apollo persisted queries?',
+    'Yes. The Hive CLI reads Apollo persisted query manifests directly and keeps the operation IDs, so you can publish them as a Hive <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/docs/schema-registry/app-deployments">app deployment</a> without converting them.',
+  ],
+  [
     'How do you verify Federation spec compliance?',
-    'We maintain an open-source <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/hive/federation-gateway-audit" target="_blank" rel="noreferrer">Federation compatibility audit</a> with published, reproducible results for Hive Gateway and other gateways. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/federation-support">See our full Federation v1 & v2 support breakdown</a>.',
+    'We maintain an open-source <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/hive/federation-gateway-audit" target="_blank" rel="noreferrer">Federation compatibility audit</a> with published, reproducible results for Hive Router, Hive Gateway, Apollo Router and other gateways. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/federation-support">See our full Federation v1 & v2 support breakdown</a>.',
   ],
 ];
 ---
@@ -118,8 +141,8 @@ const faqs: [string, string][] = [
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width" />
     <BaseHead
-      description="Hive is a fully open-source, MIT-licensed alternative to Apollo GraphOS: the same standard Supergraph SDL, an open composition implementation, and a schema registry and router you can self-host."
-      title="Hive: The Apollo GraphOS Alternative"
+      description="Hive is the open-source, MIT-licensed alternative to Apollo GraphOS: schema registry, router and gateway you can self-host. Keep your subgraphs and migrate at your own pace."
+      title="Apollo GraphOS Alternative | Open-Source GraphQL Federation | Hive"
     />
   </head>
   <body class="text-green-1000 bg-white font-sans [color-scheme:light]">
@@ -198,8 +221,8 @@ const faqs: [string, string][] = [
           licensed. Self-host every component, or use Hive Cloud, and migrate away from GraphOS at
           your own pace.
         </p>
-        <div class="relative z-10 mx-auto">
-          <span class="inline-flex items-center gap-2 text-nowrap rounded-3xl border border-white/30 bg-white/10 px-4 py-1.5 text-sm text-white">
+        <div class="relative z-10 mx-auto max-w-full px-2">
+          <span class="inline-flex max-w-full items-center gap-2 rounded-3xl border border-white/30 bg-white/10 px-4 py-1.5 text-left text-sm text-white sm:text-nowrap">
             <span class="inline-block size-2.5 shrink-0 rounded-full bg-positive-bright"></span>
             Federation v1 &amp; v2 compatible · MIT licensed · Self-host every component
           </span>
@@ -285,7 +308,7 @@ const faqs: [string, string][] = [
                   federation-composition
                 </a>{' '}
                 are all MIT licensed. Apollo Router and Federation v2 composition run under the
-                Elastic License v2, and GraphOS Studio is closed-source SaaS.
+                Elastic License v2, and the source of GraphOS Studio is not published.
               </p>
             </li>
             <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
@@ -294,8 +317,8 @@ const faqs: [string, string][] = [
               </h3>
               <p class="mt-2 text-green-800">
                 Run the entire stack - schema registry, composition, and gateway or router - on your
-                own infrastructure. GraphOS's control plane is cloud-only; only the router can be
-                self-hosted.
+                own infrastructure. GraphOS's control plane is a hosted service; only the router can
+                be self-hosted.
               </p>
             </li>
             <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
@@ -339,7 +362,15 @@ const faqs: [string, string][] = [
             </h3>
             <p class="mt-2 text-green-800">
               Your Federation v1 or v2 subgraphs publish to Hive Console's schema registry unchanged
-              - no rewrites, no new directives to adopt.
+              with <code class="text-green-1000 font-mono">hive schema:publish</code> - no rewrites,
+              no new directives to adopt.{' '}
+              <a
+                class="hive-focus underline underline-offset-2"
+                href={withBase('/docs/use-cases/apollo-graphos')}
+              >
+                Follow the migration guide
+              </a>
+              .
             </p>
           </li>
           <li class="flex-1 basis-full rounded-2xl md:basis-0 md:rounded-3xl bg-beige-100 p-6 md:p-12">
@@ -359,7 +390,14 @@ const faqs: [string, string][] = [
             </h3>
             <p class="mt-2 text-green-800">
               Run Hive Gateway or Hive Router side by side with Apollo Router, and cut over whenever
-              you're ready - not the day you leave GraphOS.
+              you're ready - not the day you leave GraphOS.{' '}
+              <a
+                class="hive-focus underline underline-offset-2"
+                href={withBase('/docs/use-cases/apollo-router')}
+              >
+                See what maps to what
+              </a>
+              .
             </p>
           </li>
         </ol>
@@ -409,7 +447,32 @@ const faqs: [string, string][] = [
           >
             Apollo's Elastic License v2 licensing notice
           </a>
-          .
+          ,{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://www.apollographql.com/pricing"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Apollo's pricing page
+          </a>
+          ,{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://www.apollographql.com/docs/graphos/routing/graphos-features"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Apollo's list of licensed router features
+          </a>{' '}
+          and the{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://the-guild.dev/graphql/hive/federation-gateway-audit"
+          >
+            Federation Gateway Audit
+          </a>
+          , as of November 2026.
         </p>
       </section>
 
@@ -418,12 +481,12 @@ const faqs: [string, string][] = [
         <section class="bg-beige-100 rounded-3xl px-4 py-6 sm:py-16 md:px-12 md:py-20 mx-4 md:mx-6">
           <div class="mx-auto max-w-[880px] text-center">
             <h2 class="group text-4xl leading-[1.2] md:text-5xl md:leading-[1.16667] tracking-[-0.48px] text-balance">
-              No feature behind a paywall
+              No license key, no feature tiers
             </h2>
             <p class="mt-4 text-green-800">
               Every Hive Console plan - including the free Hobby tier - includes the complete router
-              and schema registry feature set. We don't split subscriptions, authentication, or rate
-              limiting into a separately licensed tier.
+              and schema registry feature set. Hive Router and Hive Gateway run every feature
+              without a license key and without a connection to Hive.
             </p>
           </div>
           <ul class="mx-auto mt-8 grid max-w-[900px] grid-cols-1 gap-x-8 gap-y-4 md:mt-12 md:grid-cols-2">
@@ -448,14 +511,23 @@ const faqs: [string, string][] = [
             Apollo documents several of the features above as{' '}
             <a
               class="hive-focus underline underline-offset-2"
-              href="https://www.apollographql.com/docs/graphos/reference/router/graphos-features"
+              href="https://www.apollographql.com/docs/graphos/routing/graphos-features"
               target="_blank"
               rel="noreferrer"
             >
-              "GraphOS Router licensed features"
+              "licensed GraphOS Router features"
+            </a>
+            : Apollo Router enables them only while it is connected to a GraphOS plan with a graph
+            API key, and{' '}
+            <a
+              class="hive-focus underline underline-offset-2"
+              href="https://www.apollographql.com/pricing"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Apollo's pricing page
             </a>{' '}
-            that require a paid GraphOS plan to unlock in Apollo Router, even though the router
-            itself is source-available.
+            lists the self-hosted router as rate limited on the Free plan.
           </p>
           <div class="mt-8 text-center md:mt-12">
             <a

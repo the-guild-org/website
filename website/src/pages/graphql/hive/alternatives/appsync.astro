@@ -25,7 +25,7 @@ const comparisonRows: ComparisonRow[] = [
     feature: 'Multi-API composition',
     hive: 'Full GraphQL Federation v1 & v2 (Apollo-spec compatible) - any GraphQL server can be a subgraph',
     appsync:
-      'Merged APIs - up to 10 source APIs, and every source API must itself be an AppSync API',
+      'Merged APIs - 10 source APIs per Merged API by default (an adjustable quota), and every source API must itself be an AppSync API',
   },
   {
     feature: 'License',
@@ -63,7 +63,7 @@ const comparisonRows: ComparisonRow[] = [
 const faqs: [string, string][] = [
   [
     'Do I have to leave AWS to move off AppSync?',
-    "No. Deploy Hive Gateway or Hive Router to AWS. Hive Gateway can even natively run on to AWS Lambda, so you can leave AppSync's resolver and Merged API model behind while staying on AWS infrastructure - or move elsewhere, since neither is locked to a single cloud.",
+    "No. Deploy Hive Gateway or Hive Router on AWS. Hive Gateway also runs natively on AWS Lambda, so you can leave AppSync's resolver and Merged API model behind while staying on AWS infrastructure - or move elsewhere, since neither is locked to a single cloud.",
   ],
   [
     'Can I keep my existing DynamoDB and Lambda logic?',
@@ -75,11 +75,15 @@ const faqs: [string, string][] = [
   ],
   [
     "Is AppSync's Merged APIs feature the same as GraphQL Federation?",
-    'Not quite. Merged APIs compose up to 10 source APIs into one endpoint, and every source API has to be hosted on AppSync itself. Hive implements the actual Apollo Federation v1 and v2 specification, so any GraphQL server - not just an AppSync API - can be a subgraph.',
+    'Not quite. Merged APIs merge source APIs into one endpoint at build time - 10 per Merged API by default, a quota AWS can raise - and every source API has to be an AppSync API. AWS describes this as a different approach from router-based federation. Hive implements the actual Apollo Federation v1 and v2 specification, so any GraphQL server - not just an AppSync API - can be a subgraph.',
+  ],
+  [
+    'Can I migrate from AppSync one API at a time?',
+    'Yes. AWS documents that an AppSync API can be <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://docs.aws.amazon.com/appsync/latest/devguide/merged-api.html" target="_blank" rel="noreferrer">plugged into a router-based federation setup as a subgraph</a>. Put Hive Gateway or Hive Router in front, keep your AppSync APIs as subgraphs on day one, and replace them with your own GraphQL services when it suits you.',
   ],
   [
     'How do you verify Federation spec compliance?',
-    'We maintain an open-source <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/hive/federation-gateway-audit" target="_blank" rel="noreferrer">Federation compatibility audit</a> with published, reproducible results for Hive Gateway and other gateways. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/federation-support">See our full Federation v1 & v2 support breakdown</a>.',
+    'We maintain an open-source <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/hive/federation-gateway-audit" target="_blank" rel="noreferrer">Federation compatibility audit</a> with published, reproducible results for Hive Router, Hive Gateway and other gateways. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/federation-support">See our full Federation v1 & v2 support breakdown</a>.',
   ],
 ];
 ---
@@ -90,8 +94,8 @@ const faqs: [string, string][] = [
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width" />
     <BaseHead
-      description="Hive Gateway and Hive Router are an open-source, spec-compliant GraphQL Federation alternative to AWS AppSync - self-host anywhere, including AWS Lambda, without AppSync's 10-API Merged APIs limit or AWS lock-in."
-      title="Hive: The Open Alternative to AWS AppSync"
+      description="Hive is an open-source GraphQL Federation alternative to AWS AppSync. Run Hive Gateway or Hive Router on AWS Lambda or anywhere else, with any GraphQL server as a subgraph."
+      title="AWS AppSync Alternative | Open-Source GraphQL Federation | Hive"
     />
   </head>
   <body class="text-green-1000 bg-white font-sans [color-scheme:light]">
@@ -166,11 +170,11 @@ const faqs: [string, string][] = [
         </h1>
         <p class="mx-auto w-[640px] max-w-[80%] text-center leading-6 text-white/80">
           Hive Gateway and Hive Router give you an open-source, spec-compliant Federation gateway.
-          Run it on AWS Lambda if you like, or anywhere else. AppSync's Merged APIs cap out at 10
-          source APIs and never leave AWS.
+          Run it on AWS if you like, or anywhere else. AppSync's Merged APIs only combine other
+          AppSync APIs, and never leave AWS.
         </p>
-        <div class="relative z-10 mx-auto">
-          <span class="inline-flex items-center gap-2 text-nowrap rounded-3xl border border-white/30 bg-white/10 px-4 py-1.5 text-sm text-white">
+        <div class="relative z-10 mx-auto max-w-full px-2">
+          <span class="inline-flex max-w-full items-center gap-2 rounded-3xl border border-white/30 bg-white/10 px-4 py-1.5 text-left text-sm text-white sm:text-nowrap">
             <span class="inline-block size-2.5 shrink-0 rounded-full bg-positive-bright"></span>
             Federation v1 &amp; v2 compatible · MIT licensed · Runs on AWS, or anywhere else
           </span>
@@ -248,8 +252,9 @@ const faqs: [string, string][] = [
                 Full Apollo Federation v1 and v2 spec support - independently-owned subgraphs,{' '}
                 <code class="font-mono text-green-1000">@key</code>,{' '}
                 <code class="font-mono text-green-1000">@shareable</code>,{' '}
-                <code class="font-mono text-green-1000">@override</code>, and more. Not AppSync's
-                Merged APIs, which cap out at 10 source APIs that must themselves be AppSync APIs.
+                <code class="font-mono text-green-1000">@override</code>, and more. AppSync's Merged
+                APIs are a different model: every source API must itself be an AppSync API, with 10
+                per Merged API by default.
               </p>
             </li>
             <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
@@ -318,8 +323,23 @@ const faqs: [string, string][] = [
               Deploy Hive Gateway or Hive Router wherever you want
             </h3>
             <p class="mt-2 text-green-800">
-              Stay on AWS Lambda, or move to Cloudflare Workers, Azure, Google Cloud, or your own
-              infrastructure. That choice is yours, not AWS's.
+              Stay on AWS, or move to Azure, Google Cloud, or your own infrastructure. Hive Gateway
+              also runs on{' '}
+              <a
+                class="hive-focus underline underline-offset-2"
+                href={withBase('/docs/gateway/deployment/serverless/aws-lambda')}
+              >
+                AWS Lambda
+              </a>{' '}
+              and Cloudflare Workers. That choice is yours, not AWS's. Compare{' '}
+              <a class="hive-focus underline underline-offset-2" href={withBase('/router')}>
+                Hive Router
+              </a>{' '}
+              and{' '}
+              <a class="hive-focus underline underline-offset-2" href={withBase('/gateway')}>
+                Hive Gateway
+              </a>
+              .
             </p>
           </li>
         </ol>
