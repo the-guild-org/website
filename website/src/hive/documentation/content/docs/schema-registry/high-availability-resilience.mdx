@@ -53,8 +53,8 @@ The Hive Gateway and SDKs have several features to mitigate the impact of CDN or
 Your gateway regularly polls the CDN for schema updates. To ensure your gateway can always fetch the
 latest schema, you should configure it to use both the primary and secondary CDN endpoints.
 
-The Hive SDKs and Gateway will automatically fall back to the secondary CDN if the primary is
-unavailable, ensuring your gateway continues to operate with the latest schema.
+When you configure both endpoints, the Hive SDKs and Gateway automatically fall back to the
+secondary CDN if the primary is unavailable, ensuring your gateway continues to operate with the latest schema.
 
 Each endpoint is behind a circuit breaker that detects when the endpoint is unavailable and
 temporarily stop using it as the source for schema polling.
@@ -77,8 +77,8 @@ More information:
 If you are using persisted documents, the gateway will fetch them from the CDN. As with schema
 polling, configuring both CDN endpoints is crucial for resilience.
 
-The Hive SDKs and Gateway will automatically fall back to the secondary CDN if the primary is
-unavailable, ensuring your gateway continues to operate serving persisted documents.
+When you configure both endpoints, the Hive SDKs and Gateway automatically fall back to the
+secondary CDN if the primary is unavailable, ensuring your gateway continues to operate serving persisted documents.
 
 Each endpoint is behind a circuit breaker that detects when the endpoint is unavailable and will
 stop using it as the source for resolving persisted documents.
@@ -107,3 +107,84 @@ More information:
 - [Usage Reporting - Hive Gateway](/docs/gateway/usage-reporting)
 - [Usage Reporting Agent - Hive JS SDK](/docs/api-reference/client#agent)
 - [Usage Reporting - Apollo Gateway](/docs/other-integrations/apollo-gateway)
+
+## What Happens During an Outage
+
+### A Running Gateway
+
+If Hive Console and both CDN endpoints become unreachable, a gateway that is already running keeps
+serving the last supergraph it loaded:
+
+| Runtime                                    | Behavior                                                                                                                   |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| Hive Gateway                               | Logs the failed poll and keeps serving the current supergraph.                                                             |
+| Hive Router                                | Logs the failed load, keeps serving the previous supergraph and stays ready ([probes](/docs/router/observability/probes)). |
+| Apollo Gateway with `@graphql-hive/apollo` | Logs `Failed to update supergraph.` and keeps its current supergraph.                                                      |
+
+Polling continues, and the gateway picks up new schema versions once the CDN is reachable again.
+
+### A Gateway Starting Up
+
+A gateway that has not loaded a supergraph cannot serve traffic:
+
+- **Hive Router** reports not ready (`503` on `/readiness`) until it loads its first supergraph.
+- **Hive Gateway** reports not ready until it loads its first supergraph.
+- **Apollo Gateway** with `@graphql-hive/apollo` fails to start, because its first fetch from the
+  CDN has no fallback.
+
+If your platform starts new instances during an outage (autoscaling, a deploy, a node replacement),
+give them a source that does not depend on the CDN.
+
+### Usage Reporting
+
+If usage reporting is unavailable, the SDKs and gateways stop sending reports through their circuit
+breaker and drop them. Your gateway keeps serving traffic; Hive misses the usage of that period.
+
+## Starting Without the CDN
+
+Copy the latest supergraph out of Hive in CI, for example after each successful schema publish, and
+let your runtime start from that copy:
+
+```bash
+hive artifact:fetch --artifact supergraph --outputFile supergraph.graphql
+```
+
+The command reads the CDN endpoint and access key from `--cdn.endpoint` and `--cdn.accessToken`, or
+from the `HIVE_CDN_ENDPOINT` and `HIVE_CDN_ACCESS_TOKEN` environment variables. See the
+[Hive CLI reference](/docs/api-reference/cli).
+
+Then point the runtime at the copy:
+
+- **Hive Router** can load the supergraph from a
+  [file](/docs/router/configuration/supergraph#filesystem) or from your own S3-compatible bucket
+  (Amazon S3, Cloudflare R2, MinIO and others) with the
+  [`storage` source](/docs/router/configuration/supergraph#storage):
+
+  ```yaml title="router.config.yaml"
+  storages:
+    artifacts:
+      type: s3
+      bucket: my-router-artifacts
+      region: eu-west-1
+
+  supergraph:
+    source: storage
+    storage_id: artifacts
+    location: supergraph/current.graphql
+    poll_interval: 30s
+  ```
+
+- **Hive Gateway** can start from a local file: `hive-gateway supergraph ./supergraph.graphql`. With
+  a [shared cache](/docs/gateway/other-features/performance#providing-cache-storage) such as Redis,
+  Hive Gateway also reads the last supergraph from the cache before it fetches from the CDN. The
+  cached copy expires after one polling interval (60 seconds if none is set), so it covers restarts
+  during a short outage, not a long one.
+- **Apollo Gateway** can take the supergraph from the file as `supergraphSdl`.
+
+With a file or bucket as the source, your runtime picks up a new schema version when CI updates the
+copy, so run the fetch step whenever you publish.
+
+More information:
+
+- [Network requirements](/docs/schema-registry/network-requirements)
+- [Hive Router supergraph sources](/docs/router/supergraph)

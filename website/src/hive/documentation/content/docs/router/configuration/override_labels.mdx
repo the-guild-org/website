@@ -36,6 +36,22 @@ original `orders` subgraph.
 The `override_labels` configuration in the router is the mechanism that determines which labels are
 active for any given request.
 
+## Percentage Labels
+
+Labels of the form `percent(N)`, with N from 0 to 100, need no configuration: the router activates
+them for about N% of requests, chosen at random per request.
+
+```graphql
+type Order @key(fields: "id") {
+  id: ID!
+  status: String! @override(from: "orders", label: "percent(25)")
+}
+```
+
+Use `override_labels` for any other label. Hive Console composition and schema checks accept both
+kinds, and [Hive Gateway](/docs/gateway/other-features/progressive-override) applies `percent(N)`
+labels automatically as well. Apollo Gateway does not evaluate progressive override labels.
+
 ## How to Use It
 
 This feature allows you to implement advanced deployment patterns directly from your router

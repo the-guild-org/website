@@ -1,0 +1,167 @@
+---
+import BaseHead from '~hive/components/BaseHead.astro';
+import ExploreMainProductCards from '~hive/components/ExploreMainProductCards.astro';
+import FrequentlyAskedQuestions from '~hive/components/FrequentlyAskedQuestions.astro';
+import GetYourAPIGameRightSection from '~hive/components/GetYourAPIGameRightSection.astro';
+import SiteFooter from '~hive/components/SiteFooter.astro';
+import SiteNavigation from '~hive/components/SiteNavigation.astro';
+import { withBase } from '~hive/lib/base-path';
+import {
+  SECURITY_DESCRIPTION,
+  SECURITY_FAQS,
+  SECURITY_MARKDOWN,
+  SECURITY_TITLE,
+} from '~hive/lib/security-page';
+import { createMarkdownProcessor } from '@astrojs/markdown-remark';
+import '~hive/styles/global.css';
+
+// The copy lives in ~hive/lib/security-page.ts, shared with /security.md.
+
+const processor = await createMarkdownProcessor({ syntaxHighlight: false });
+const LINK_CLASS = 'hive-focus underline decoration-blue-500 underline-offset-2';
+
+/** Root-relative Hive links get the mount path; external links open in a new tab. */
+const withLinks = (html: string) =>
+  html
+    .replaceAll(/href="(\/[^"]*)"/g, (_, href: string) => `href="${withBase(href)}"`)
+    .replaceAll(/<a href="(https?:[^"]*)"/g, '<a href="$1" target="_blank" rel="noreferrer"');
+
+const bodyHtml = withLinks((await processor.render(SECURITY_MARKDOWN)).code);
+
+// FAQ answers are single paragraphs: render them inline, without the <p>, and
+// leave root-relative links for the FAQ component to prefix.
+const faqs: [string, string][] = await Promise.all(
+  SECURITY_FAQS.map(async ([question, answer]): Promise<[string, string]> => {
+    const { code } = await processor.render(answer);
+    const inline = code
+      .trim()
+      .replace(/^<p>|<\/p>$/g, '')
+      .replaceAll(
+        /<a href="(https?:[^"]*)"/g,
+        `<a class="${LINK_CLASS}" href="$1" target="_blank" rel="noreferrer"`,
+      )
+      .replaceAll('<a href="', `<a class="${LINK_CLASS}" href="`);
+    return [question, inline];
+  }),
+);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <BaseHead description={SECURITY_DESCRIPTION} title={`${SECURITY_TITLE} | Hive`} />
+    <link
+      rel="alternate"
+      type="text/markdown"
+      href={withBase('/security.md')}
+      title={`${SECURITY_TITLE} (Markdown)`}
+    />
+  </head>
+  <body class="text-green-1000 bg-white font-sans [color-scheme:light]">
+    <SiteNavigation />
+    <main class="text-green-1000 light mx-auto max-w-360 overflow-hidden">
+      <div class="bg-green-1000 relative isolate mx-4 flex max-w-360 flex-col gap-6 overflow-hidden rounded-3xl px-4 py-10 max-sm:mt-2 sm:py-16 md:mx-6 md:gap-8 lg:py-24">
+        <p class="mx-auto text-center text-sm font-medium tracking-wide text-white/60 uppercase">
+          Trust and compliance
+        </p>
+        <h1 class="mx-auto max-w-3xl text-center text-4xl leading-[1.2] tracking-[-0.64px] text-balance text-white md:text-[4rem] md:leading-[1.1875]">
+          {SECURITY_TITLE}
+        </h1>
+        <p class="mx-auto w-[640px] max-w-[90%] text-center leading-6 text-white/80">
+          SOC 2 Type II and CSA STAR Level 1. Usage reports carry no variables, headers, response
+          data or end-user IP addresses, and inline strings and numbers are stripped before they
+          leave your network.
+        </p>
+        <div class="flex flex-col justify-center gap-2 px-0.5 sm:flex-row sm:gap-4">
+          <a
+            class="text-green-1000 bg-primary relative flex items-center justify-center gap-2 rounded-lg px-6 py-3 leading-6 font-medium text-nowrap hover:bg-white focus-visible:outline-4 focus-visible:outline-offset-0 focus-visible:outline-white/40 sm:w-fit"
+            href="https://security.the-guild.dev/"
+            rel="noreferrer"
+            target="_blank"
+          >
+            <span class="absolute inset-0 rounded-lg border border-green-800"></span>
+            Visit the Trust Center
+          </a>
+          <a
+            class="text-green-1000 relative flex items-center justify-center gap-2 rounded-lg bg-green-300 px-6 py-3 leading-6 font-medium text-nowrap hover:bg-green-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-green-300/40 sm:w-fit"
+            data-contact-link
+            href="https://the-guild.dev/#talk-to-an-engineer"
+          >
+            <span class="absolute inset-0 rounded-lg border border-green-800"></span>
+            Talk to an engineer
+          </a>
+        </div>
+      </div>
+
+      <article
+        class="security-content docs-content mx-auto max-w-3xl px-4 py-12 md:px-6 lg:py-16"
+        set:html={bodyHtml}
+      />
+
+      <FrequentlyAskedQuestions class="mx-4 md:mx-6" faqs={faqs} heading="Security FAQ" />
+
+      <ExploreMainProductCards class="max-lg:mx-4 max-lg:my-8" />
+
+      <GetYourAPIGameRightSection class="mx-4 mb-6 md:mx-6" />
+    </main>
+
+    <SiteFooter />
+
+    <script>
+      document.querySelectorAll<HTMLAnchorElement>('[data-contact-link]').forEach(link => {
+        link.addEventListener('click', event => {
+          const crisp = (
+            globalThis as typeof globalThis & {
+              $crisp?: { push(args: unknown[]): void };
+            }
+          ).$crisp;
+          if (crisp) {
+            crisp.push(['do', 'chat:open']);
+            event.preventDefault();
+          }
+        });
+      });
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  .security-content h2 {
+    font-size: 1.875rem;
+    line-height: 2.25rem;
+  }
+
+  .security-content table {
+    display: block;
+    max-width: 100%;
+    margin: 1.5rem 0;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+
+  .security-content th,
+  .security-content td {
+    padding: 0.625rem 0.75rem;
+    border-bottom: 1px solid var(--color-beige-400);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .security-content th {
+    font-weight: 600;
+    background: var(--color-beige-100);
+  }
+
+  .security-content td {
+    color: var(--color-green-800);
+  }
+
+  .security-content strong {
+    color: var(--color-green-1000);
+    font-weight: 600;
+  }
+</style>

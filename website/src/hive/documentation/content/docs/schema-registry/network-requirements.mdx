@@ -1,0 +1,64 @@
+---
+title: Network Requirements
+description:
+  Hosts and ports your gateway, router and CI need to reach Hive Cloud, why Hive never connects to
+  your runtime, and how TLS inspection works.
+---
+
+This page lists what your runtime (Hive Gateway, Hive Router, Apollo Gateway or a server with a Hive
+SDK) and your CI need to reach Hive Cloud. It is written for teams whose production network only
+allows outbound calls through an allow-list.
+
+## Hosts and ports
+
+Every call is HTTPS on port 443.
+
+| Host                          | Used by        | Used for                                                                                                                     |
+| ----------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `cdn.graphql-hive.com`        | Runtime        | Supergraph, schema and persisted documents ([high-availability CDN](/docs/schema-registry/high-availability-cdn))            |
+| `cdn-mirror.graphql-hive.com` | Runtime        | The same artifacts, as a fallback on AWS CloudFront ([CDN mirrors](/docs/schema-registry/high-availability-cdn#cdn-mirrors)) |
+| `app.graphql-hive.com`        | Runtime and CI | Usage reporting (`/usage`) from the runtime, and the [Hive CLI](/docs/api-reference/cli) in CI                               |
+
+The CDN returns each artifact itself (`200`, or `304` when it has not changed). It does not redirect
+to object storage, so no storage host such as `r2.cloudflarestorage.com` needs to be reachable.
+
+The mirror is only used when you configure it as a second endpoint. Configure both, as shown for
+[Hive Router](/docs/router/configuration/supergraph#multiple-endpoints) and
+[Apollo Gateway](/docs/other-integrations/apollo-gateway#supergraph-sdl-from-the-cdn), so your
+runtime keeps loading artifacts if one network is unavailable.
+
+## Outbound only
+
+Hive never opens a connection to your runtime. Your gateway pulls the supergraph and persisted
+documents from the CDN, and pushes usage reports to `app.graphql-hive.com`.
+
+Hive calls your systems only if you turn on a feature that needs it:
+
+- [External schema composition](/docs/schema-registry/external-schema-composition): Hive calls your
+  composition service.
+- Webhook [alert channels](/docs/schema-registry/management/projects): Hive calls the URL you
+  configure.
+
+## TLS inspection and corporate CAs
+
+If your network inspects TLS, the runtime must trust your inspection CA.
+
+- **Hive Gateway** respects Node.js's `NODE_EXTRA_CA_CERTS`: point it at your CA bundle. See
+  [HTTPS in Hive Gateway](/docs/gateway/other-features/security/https#environment-variables).
+- **Hive Router** can trust a custom CA for subgraph connections with
+  [`traffic_shaping.all.tls.cert_file`](/docs/router/security/tls) or per subgraph. The file
+  replaces the default roots, so include every CA your subgraphs need.
+
+For HTTP proxies, and for TLS inspection of Hive Router's connections to the Hive CDN and usage
+reporting, [contact us](https://the-guild.dev/#talk-to-an-engineer): we confirm the settings for
+your setup.
+
+## Private connectivity
+
+Hive Cloud has no private link today. Two ways to keep Hive out of your runtime's critical path:
+
+- Load the supergraph from your own file or object storage, and copy it there from CI with
+  `hive artifact:fetch --artifact supergraph`. Your runtime then starts without reaching the Hive
+  CDN. See
+  [High-Availability and Resilience](/docs/schema-registry/high-availability-resilience#starting-without-the-cdn).
+- [Self-host Hive Console](/docs/schema-registry/self-hosting/get-started) inside your network.

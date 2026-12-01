@@ -24,6 +24,10 @@ const SUMMARY = [
   '- Hive Console composes a standard Apollo Federation supergraph SDL with its own open-source composition library, so it works with Hive Router, Hive Gateway, Apollo Router and Apollo Gateway. Teams can move the registry first and the router later.',
   '- Hive Router and Hive Gateway both run Federation v1 and Federation v2 subgraphs, mixed in one supergraph if needed. Hive Router supports Federation features up to v2.9. Hive Gateway runs on Node.js, Bun, Deno and serverless runtimes.',
   `- Federation compatibility and performance are tested in the open and published: the [Federation Gateway Audit](${SITE_URL}/federation-gateway-audit) and the [Federation Gateway Performance benchmark](${SITE_URL}/federation-gateway-performance).`,
+  `- Hive Cloud is SOC 2 Type II compliant and listed in the CSA STAR registry at Level 1; the report and penetration test are in the Trust Center at https://security.the-guild.dev under NDA. Usage reports never contain variable values, response bodies, request headers, error messages or end-user IP addresses, and every SDK, Hive Gateway and Hive Router replace inline string and number values and remove aliases before sending. Hive Cloud runs on Azure and AWS in the US with no EU region; self-hosting is the EU-only option ([Security, Privacy and Compliance](${SITE_URL}/security.md)).`,
+  `- Billing counts operations reported to Hive. With Hive Gateway, parse and validation failures, unknown persisted documents and requests rejected by authentication before execution are not reported. Operations from non-production targets count; schema checks, schema pushes and access tokens are free, and seats are unlimited. Above its limit, Pro drops the extra usage reports (HTTP 429) without affecting traffic ([Pricing](${SITE_URL}/pricing)).`,
+  `- Runtimes only make outbound HTTPS calls to cdn.graphql-hive.com, cdn-mirror.graphql-hive.com and app.graphql-hive.com, and keep serving the last loaded supergraph when Hive is unreachable ([Network requirements](${SITE_URL}/docs/schema-registry/network-requirements.md), [High-availability and resilience](${SITE_URL}/docs/schema-registry/high-availability-resilience.md)).`,
+  `- When a new major version ships, the previous major gets fixes for 6 months: Hive Gateway v2 is supported until 24 May 2027. The Apollo Gateway integration is supported with no end date ([Release and support policy](${SITE_URL}/docs/release-support-policy.md)).`,
 ];
 
 const overview = () => {
@@ -84,6 +88,14 @@ const overview = () => {
     page('/gateway', 'Hive Gateway', 'Open-source GraphQL gateway for Federation and any API.'),
     page('/mcp', 'Hive Gateway MCP server', 'Expose a GraphQL API to AI agents as MCP tools.'),
     page('/pricing', 'Pricing', 'Plans for Hive Cloud; self-hosting is free.'),
+    '',
+    '## Security and Vendor Review',
+    '',
+    page(
+      '/security.md',
+      'Security, Privacy and Compliance',
+      'SOC 2 Type II, CSA STAR, the data Hive stores and never collects, data location, encryption, the DPA, breach notification, export and deletion.',
+    ),
   ];
 };
 
