@@ -1,0 +1,436 @@
+---
+import BaseHead from '~hive/components/BaseHead.astro';
+import ExploreMainProductCards from '~hive/components/ExploreMainProductCards.astro';
+import FrequentlyAskedQuestions from '~hive/components/FrequentlyAskedQuestions.astro';
+import FederationCompatibleBenchmarksSection from '~hive/components/gateway/FederationCompatibleBenchmarksSection.astro';
+import GetYourAPIGameRightSection from '~hive/components/GetYourAPIGameRightSection.astro';
+import SiteFooter from '~hive/components/SiteFooter.astro';
+import SiteNavigation from '~hive/components/SiteNavigation.astro';
+import { withBase } from '~hive/lib/base-path';
+import '~hive/styles/global.css';
+
+interface ComparisonRow {
+  appsync: string;
+  feature: string;
+  hive: string;
+}
+
+const comparisonRows: ComparisonRow[] = [
+  {
+    feature: 'Hosting',
+    hive: 'Self-host anywhere - AWS Lambda, Cloudflare Workers, Azure Functions, Google Cloud, Docker - or use Hive Cloud',
+    appsync: 'AWS-managed only, no self-hosting',
+  },
+  {
+    feature: 'Multi-API composition',
+    hive: 'Full GraphQL Federation v1 & v2 (Apollo-spec compatible) - any GraphQL server can be a subgraph',
+    appsync:
+      'Merged APIs - 10 source APIs per Merged API by default (an adjustable quota), and every source API must itself be an AppSync API',
+  },
+  {
+    feature: 'License',
+    hive: 'MIT, fully open source (Hive Gateway, Hive Router)',
+    appsync: 'Proprietary, closed-source managed service',
+  },
+  {
+    feature: 'Subscriptions',
+    hive: 'WebSocket, SSE, or HTTP callback, plus event-driven subscriptions over Kafka, NATS, or Redis',
+    appsync:
+      'WebSocket-based real-time endpoint (or the separate AppSync Events product for pub/sub)',
+  },
+  {
+    feature: 'Business logic / resolvers',
+    hive: 'Custom plugins (JS/TS for Gateway, Rust for Router) or language-agnostic coprocessors',
+    appsync: 'VTL mapping templates or JavaScript (APPSYNC_JS runtime) resolvers',
+  },
+  {
+    feature: 'Authorization',
+    hive: 'JWT with local keys or remote JWKS, field/type-level RBAC via @authenticated / @requiresScopes, external policy service',
+    appsync: 'API key, IAM, Amazon Cognito user pools, OpenID Connect, or Lambda authorizer',
+  },
+  {
+    feature: 'Observability',
+    hive: 'OpenTelemetry and Prometheus - export to Jaeger, Datadog, New Relic, Zipkin, or any backend you choose',
+    appsync: 'Amazon CloudWatch and AWS X-Ray',
+  },
+  {
+    feature: 'Pricing model',
+    hive: 'Free and unlimited to self-host; Hive Cloud plans start free',
+    appsync: 'Usage-based, priced per million requests and real-time updates, plus a caching fee',
+  },
+];
+
+const faqs: [string, string][] = [
+  [
+    'Do I have to leave AWS to move off AppSync?',
+    "No. Deploy Hive Gateway or Hive Router on AWS. Hive Gateway also runs natively on AWS Lambda, so you can leave AppSync's resolver and Merged API model behind while staying on AWS infrastructure - or move elsewhere, since neither is locked to a single cloud.",
+  ],
+  [
+    'Can I keep my existing DynamoDB and Lambda logic?',
+    "Yes. Front your existing data sources with a GraphQL subgraph - your business logic doesn't need to change - and compose it into a supergraph. Only the API layer between clients and your resolvers changes.",
+  ],
+  [
+    'Does Hive support the schema I already wrote for AppSync?',
+    'Hive\'s schema registry has built-in support for importing AppSync-flavored SDL: AppSync-specific directives like <code class="font-mono text-green-1000">@aws_subscribe</code> and <code class="font-mono text-green-1000">@aws_auth</code> can be pre-defined via <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/docs/schema-registry/management/targets#aws-appsyncamplify">Schema Extensions</a>, so your existing schema publishes without hand-editing it first.',
+  ],
+  [
+    "Is AppSync's Merged APIs feature the same as GraphQL Federation?",
+    'Not quite. Merged APIs merge source APIs into one endpoint at build time - 10 per Merged API by default, a quota AWS can raise - and every source API has to be an AppSync API. AWS describes this as a different approach from router-based federation. Hive implements the actual Apollo Federation v1 and v2 specification, so any GraphQL server - not just an AppSync API - can be a subgraph.',
+  ],
+  [
+    'Can I migrate from AppSync one API at a time?',
+    'Yes. AWS documents that an AppSync API can be <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://docs.aws.amazon.com/appsync/latest/devguide/merged-api.html" target="_blank" rel="noreferrer">plugged into a router-based federation setup as a subgraph</a>. Put Hive Gateway or Hive Router in front, keep your AppSync APIs as subgraphs on day one, and replace them with your own GraphQL services when it suits you.',
+  ],
+  [
+    'How do you verify Federation spec compliance?',
+    'We maintain an open-source <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/hive/federation-gateway-audit" target="_blank" rel="noreferrer">Federation compatibility audit</a> with published, reproducible results for Hive Router, Hive Gateway and other gateways. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/federation-support">See our full Federation v1 & v2 support breakdown</a>.',
+  ],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <BaseHead
+      description="Hive is an open-source GraphQL Federation alternative to AWS AppSync. Run Hive Gateway or Hive Router on AWS Lambda or anywhere else, with any GraphQL server as a subgraph."
+      title="AWS AppSync Alternative | Open-Source GraphQL Federation | Hive"
+    />
+  </head>
+  <body class="text-green-1000 bg-white font-sans [color-scheme:light]">
+    <SiteNavigation />
+    <main class="text-green-1000 light mx-auto max-w-360 overflow-hidden">
+      <!-- Hero -->
+      <div class="bg-green-1000 relative isolate flex max-w-360 flex-col gap-6 overflow-hidden rounded-3xl px-4 py-6 sm:pb-28 sm:pt-12 md:gap-8 lg:pb-[168px] lg:pt-24 mx-4 max-sm:mt-2 md:mx-6">
+        <div class="pointer-events-none absolute inset-0 overflow-hidden">
+          <svg
+            class="pointer-events-none absolute left-[-46px] top-[-20px] size-[200px] rotate-180 md:left-[-186px] md:top-[-76px] md:size-auto"
+            height="432"
+            preserveAspectRatio="xMidYMid meet"
+            viewBox="0 0 432 432"
+            width="432"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M.75 431v.25h90.24V160.868c0-38.596 31.282-69.878 69.878-69.878H431.25V.75H191.864a47.017 47.017 0 0 0-33.23 13.771l-68.07 68.071-7.972 7.971-68.07 68.071A47.018 47.018 0 0 0 .75 191.864V431Z"
+              fill="url(#appsync-alt-hero-arch-a)"
+              stroke="url(#appsync-alt-hero-arch-b)"
+              stroke-width=".5"
+            ></path>
+          </svg>
+          <svg
+            class="pointer-events-none absolute bottom-0 right-[-53px] size-[200px] md:-bottom-32 md:size-auto lg:bottom-0 lg:right-[-72px]"
+            height="432"
+            preserveAspectRatio="xMidYMid meet"
+            viewBox="0 0 432 432"
+            width="432"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M.75 431v.25h90.24V160.868c0-38.596 31.282-69.878 69.878-69.878H431.25V.75H191.864a47.017 47.017 0 0 0-33.23 13.771l-68.07 68.071-7.972 7.971-68.07 68.071A47.018 47.018 0 0 0 .75 191.864V431Z"
+              fill="url(#appsync-alt-hero-arch-a)"
+              stroke="url(#appsync-alt-hero-arch-b)"
+              stroke-width=".5"
+            ></path>
+          </svg>
+          <svg class="absolute -z-10" height="432" viewBox="0 0 432 432" width="432">
+            <defs>
+              <linearGradient
+                gradientUnits="userSpaceOnUse"
+                id="appsync-alt-hero-arch-a"
+                x1="48.5"
+                x2="302.5"
+                y1="53.5"
+                y2="341"
+              >
+                <stop stop-color="#fff" stop-opacity=".1"></stop>
+                <stop offset="1" stop-color="#fff" stop-opacity=".3"></stop>
+              </linearGradient>
+              <linearGradient
+                gradientUnits="userSpaceOnUse"
+                id="appsync-alt-hero-arch-b"
+                x1="1"
+                x2="431"
+                y1="1"
+                y2="431"
+              >
+                <stop stop-color="#fff" stop-opacity=".1"></stop>
+                <stop offset="1" stop-color="#fff" stop-opacity=".4"></stop>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+
+        <p class="relative z-10 mx-auto text-center text-sm font-medium uppercase tracking-wide text-white/60">
+          AWS AppSync alternative
+        </p>
+        <h1 class="group text-4xl leading-[1.2] md:text-[4rem] md:leading-[1.1875] tracking-[-0.64px] mx-auto max-w-3xl text-balance text-center text-white">
+          GraphQL Federation without the AWS lock-in
+        </h1>
+        <p class="mx-auto w-[640px] max-w-[80%] text-center leading-6 text-white/80">
+          Hive Gateway and Hive Router give you an open-source, spec-compliant Federation gateway.
+          Run it on AWS if you like, or anywhere else. AppSync's Merged APIs only combine other
+          AppSync APIs, and never leave AWS.
+        </p>
+        <div class="relative z-10 mx-auto max-w-full px-2">
+          <span class="inline-flex max-w-full items-center gap-2 rounded-3xl border border-white/30 bg-white/10 px-4 py-1.5 text-left text-sm text-white sm:text-nowrap">
+            <span class="inline-block size-2.5 shrink-0 rounded-full bg-positive-bright"></span>
+            Federation v1 &amp; v2 compatible · MIT licensed · Runs on AWS, or anywhere else
+          </span>
+        </div>
+        <div class="relative z-10 flex flex-col justify-center gap-2 px-0.5 sm:flex-row sm:gap-4">
+          <a
+            class="relative flex items-center justify-center gap-2 text-nowrap rounded-lg px-6 py-3 font-medium leading-6 text-green-1000 bg-primary hover:bg-white focus-visible:outline-4 focus-visible:outline-offset-0 focus-visible:outline-white/40 sm:w-fit"
+            href="https://app.graphql-hive.com/"
+            title="Get started with Hive Gateway and Hive Router"
+          >
+            <span class="absolute inset-0 rounded-lg border border-green-800"></span>
+            Get started for free
+          </a>
+          <a
+            class="relative flex items-center justify-center gap-2 text-nowrap rounded-lg px-6 py-3 font-medium leading-6 text-green-1000 bg-green-300 hover:bg-green-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-green-300/40 sm:w-fit"
+            data-contact-link
+            href="https://the-guild.dev/#talk-to-an-engineer"
+            title="Talk to an expert about migrating from AWS AppSync"
+          >
+            <span class="absolute inset-0 rounded-lg border border-green-800"></span>
+            Talk to an expert
+          </a>
+        </div>
+
+        <div class="pointer-events-none absolute inset-0 overflow-hidden">
+          <svg
+            class="pointer-events-none absolute right-0 top-[-22px] overflow-visible firefox-highlight-fix"
+            fill="#86B6C1"
+            height="674"
+            viewBox="0 0 895 674"
+            width="895"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <g filter="url(#appsync-alt-hero-highlight-blur)">
+              <path d="M350 280.534C350 296.208 356.24 311.261 367.33 322.351L453.447 408.468L463.532 418.553L549.649 504.67C560.739 515.76 575.792 522 591.466 522L894 522L894 408.468L552.251 408.468C503.249 408.468 463.532 368.751 463.532 319.749L463.532 -22L350 -22L350 280.534Z"></path>
+            </g>
+            <defs>
+              <filter
+                color-interpolation-filters="sRGB"
+                filterUnits="userSpaceOnUse"
+                height="1244"
+                id="appsync-alt-hero-highlight-blur"
+                width="1244"
+                x="-3.05176e-05"
+                y="-372"
+              >
+                <feFlood flood-opacity="0" result="BackgroundImageFix"></feFlood>
+                <feBlend
+                  in="SourceGraphic"
+                  in2="BackgroundImageFix"
+                  mode="normal"
+                  result="shape"
+                ></feBlend>
+                <feGaussianBlur result="effect1_foregroundBlur" stdDeviation="175"></feGaussianBlur>
+              </filter>
+            </defs>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Value props -->
+      <div class="relative mt-6 sm:mt-[-72px]">
+        <section class="border-beige-400 isolate mx-auto w-[1200px] max-w-full rounded-3xl bg-white sm:max-w-[calc(100%-4rem)] sm:border sm:p-6">
+          <div class="mx-auto max-w-[880px] px-4 pt-6 text-center md:px-0 md:pt-12">
+            <h2 class="group text-3xl leading-[1.2] tracking-[-0.2px] text-green-1000 md:text-4xl">
+              Why teams look beyond AppSync
+            </h2>
+          </div>
+          <ul class="mt-6 grid grid-cols-1 gap-6 p-4 md:mt-12 md:grid-cols-2 md:gap-8 md:p-12">
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+                Real GraphQL Federation
+              </h3>
+              <p class="mt-2 text-green-800">
+                Full Apollo Federation v1 and v2 spec support - independently-owned subgraphs,{' '}
+                <code class="font-mono text-green-1000">@key</code>,{' '}
+                <code class="font-mono text-green-1000">@shareable</code>,{' '}
+                <code class="font-mono text-green-1000">@override</code>, and more. AppSync's Merged
+                APIs are a different model: every source API must itself be an AppSync API, with 10
+                per Merged API by default.
+              </p>
+            </li>
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+                Run anywhere, including AWS
+              </h3>
+              <p class="mt-2 text-green-800">
+                Hive Gateway deploys to AWS Lambda, Cloudflare Workers, Azure Functions, Google
+                Cloud, Docker, or bare metal. Stay on AWS if you want to - just don't get locked
+                into it.
+              </p>
+            </li>
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">Fully open source</h3>
+              <p class="mt-2 text-green-800">
+                Hive Gateway and Hive Router are MIT licensed. Inspect the code, self-host it, or
+                use Hive Cloud - your call, not a managed black box.
+              </p>
+            </li>
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+                Standards-based observability
+              </h3>
+              <p class="mt-2 text-green-800">
+                OpenTelemetry and Prometheus, exportable to Jaeger, Datadog, New Relic, or Zipkin -
+                not locked into CloudWatch and X-Ray.
+              </p>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <!-- What migrating looks like -->
+      <section class="p-6 sm:py-20 md:py-24">
+        <h2 class="group text-4xl leading-[1.2] md:text-5xl md:leading-[1.16667] tracking-[-0.48px] text-balance text-center">
+          What migrating from AppSync looks like
+        </h2>
+        <p class="relative mx-auto mt-4 max-w-[700px] text-center text-green-800">
+          Your data sources and business logic don't move. The API layer in front of them does.
+        </p>
+        <ol class="mt-6 flex flex-row flex-wrap justify-center gap-2 md:mt-16 md:gap-6">
+          <li class="flex-1 rounded-2xl md:rounded-3xl bg-beige-100 p-6 md:p-12">
+            <span class="text-sm font-medium uppercase tracking-wide text-green-700">Step 1</span>
+            <h3 class="mt-2 text-xl font-medium leading-[1.4] text-green-1000">
+              Front your data sources with a subgraph
+            </h3>
+            <p class="mt-2 text-green-800">
+              Your DynamoDB tables, Lambda functions, and RDS databases don't need to move. Wrap
+              them in a GraphQL server and publish it as a subgraph.
+            </p>
+          </li>
+          <li class="flex-1 basis-full rounded-2xl md:basis-0 md:rounded-3xl bg-beige-100 p-6 md:p-12">
+            <span class="text-sm font-medium uppercase tracking-wide text-green-700">Step 2</span>
+            <h3 class="mt-2 text-xl font-medium leading-[1.4] text-green-1000">
+              Publish the schema you already have
+            </h3>
+            <p class="mt-2 text-green-800">
+              Hive's schema registry has built-in support for AppSync-flavored SDL, so directives
+              like <code class="font-mono text-green-1000">@aws_subscribe</code> don't need to be
+              stripped out by hand before you publish.
+            </p>
+          </li>
+          <li class="flex-1 basis-full rounded-2xl md:rounded-3xl lg:basis-0 bg-beige-100 p-6 md:p-12">
+            <span class="text-sm font-medium uppercase tracking-wide text-green-700">Step 3</span>
+            <h3 class="mt-2 text-xl font-medium leading-[1.4] text-green-1000">
+              Deploy Hive Gateway or Hive Router wherever you want
+            </h3>
+            <p class="mt-2 text-green-800">
+              Stay on AWS, or move to Azure, Google Cloud, or your own infrastructure. Hive Gateway
+              also runs on{' '}
+              <a
+                class="hive-focus underline underline-offset-2"
+                href={withBase('/docs/gateway/deployment/serverless/aws-lambda')}
+              >
+                AWS Lambda
+              </a>{' '}
+              and Cloudflare Workers. That choice is yours, not AWS's. Compare{' '}
+              <a class="hive-focus underline underline-offset-2" href={withBase('/router')}>
+                Hive Router
+              </a>{' '}
+              and{' '}
+              <a class="hive-focus underline underline-offset-2" href={withBase('/gateway')}>
+                Hive Gateway
+              </a>
+              .
+            </p>
+          </li>
+        </ol>
+      </section>
+
+      <!-- Comparison table -->
+      <section class="mx-4 py-6 sm:py-20 md:mx-6 md:py-24">
+        <h2 class="group text-4xl leading-[1.2] md:text-5xl md:leading-[1.16667] tracking-[-0.48px] text-balance text-center">
+          Hive vs AWS AppSync
+        </h2>
+        <p class="relative mx-auto mt-4 max-w-[700px] text-center text-green-800">
+          The parts of a GraphQL API layer that actually change when you switch.
+        </p>
+        <div class="hive-focus nextra-scrollbar border-beige-400 mt-6 overflow-x-auto rounded-2xl border md:mt-16 max-sm:-mx-4">
+          <table class="w-full min-w-[640px] border-collapse text-left">
+            <thead>
+              <tr class="bg-beige-100">
+                <th class="border-b border-beige-400 p-4 font-medium text-green-1000">
+                  GraphQL platform
+                </th>
+                <th class="bg-green-100 border-b border-beige-400 p-4 font-medium text-green-1000">
+                  Hive Gateway / Router
+                </th>
+                <th class="border-b border-beige-400 p-4 font-medium text-green-1000">
+                  AWS AppSync
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {comparisonRows.map(row => (
+                <tr class="border-t border-beige-400">
+                  <td class="p-4 font-medium text-green-1000">{row.feature}</td>
+                  <td class="bg-green-100/60 p-4 text-sm text-green-800">{row.hive}</td>
+                  <td class="p-4 text-sm text-green-800">{row.appsync}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p class="mt-4 text-sm text-green-700">
+          Sources:{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://docs.aws.amazon.com/appsync/latest/devguide/what-is-appsync.html"
+            target="_blank"
+            rel="noreferrer"
+          >
+            AWS AppSync developer guide
+          </a>
+          ,{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://aws.amazon.com/about-aws/whats-new/2023/05/aws-appsync-merged-apis-graphql-federation"
+            target="_blank"
+            rel="noreferrer"
+          >
+            AWS AppSync Merged APIs announcement
+          </a>
+          .
+        </p>
+      </section>
+
+      <FederationCompatibleBenchmarksSection class="mx-4 md:mx-6" />
+
+      <FrequentlyAskedQuestions
+        faqs={faqs}
+        heading="Frequently Asked Questions"
+        class="mx-4 md:mx-6"
+      />
+
+      <ExploreMainProductCards class="max-lg:mx-4 max-lg:my-8" />
+
+      <GetYourAPIGameRightSection class="mx-4 mb-6 md:mx-6" />
+    </main>
+
+    <SiteFooter />
+
+    <script>
+      document.querySelectorAll<HTMLAnchorElement>('[data-contact-link]').forEach(link => {
+        link.addEventListener('click', event => {
+          const crisp = (
+            globalThis as typeof globalThis & {
+              $crisp?: { push(args: unknown[]): void };
+            }
+          ).$crisp;
+          if (crisp) {
+            crisp.push(['do', 'chat:open']);
+            event.preventDefault();
+          }
+        });
+      });
+    </script>
+  </body>
+</html>
