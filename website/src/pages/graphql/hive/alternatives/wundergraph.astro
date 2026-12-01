@@ -80,11 +80,11 @@ const faqs: [string, string][] = [
   ],
   [
     'Can I migrate from WunderGraph Cosmo without rewriting my subgraphs?',
-    "Yes. Your existing Apollo Federation v1 or v2 subgraphs publish to Hive's schema registry unchanged - the subgraph side of federation doesn't change when you switch composition and router.",
+    "Yes. Your existing Apollo Federation v1 or v2 subgraphs publish to Hive's schema registry unchanged - the subgraph side of federation doesn't change when you switch composition and router. Cosmo Router reads Cosmo's own execution config, not a supergraph SDL, so the router is the part that changes: serve the supergraph Hive composes with Hive Router or Hive Gateway.",
   ],
   [
     'Do I have to switch my router the same day I switch schema registries?',
-    'No. Hive\'s composition emits a standard supergraph SDL, so you can adopt Hive Console for schema registry and composition first, keep your current router serving traffic, and cut over to Hive Gateway or Hive Router later - on your own timeline. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/federation-support#migrate-at-your-own-pace">Read more about migrating at your own pace</a>.',
+    'No. Hive\'s composition emits a standard supergraph SDL, so you can adopt Hive Console for schema registry and composition first, keep Apollo Router or Apollo Gateway serving traffic, and cut over to Hive Gateway or Hive Router later - on your own timeline. If you run Cosmo Router today, keep composing with Cosmo until you are ready to switch routers, because Cosmo Router does not read a supergraph SDL. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/federation-support#migrate-at-your-own-pace">Read more about migrating at your own pace</a>.',
   ],
   [
     "Is Hive's composition really open source?",
@@ -183,7 +183,7 @@ const faqs: [string, string][] = [
           WunderGraph Cosmo alternative
         </p>
         <h1 class="group text-4xl leading-[1.2] md:text-[4rem] md:leading-[1.1875] tracking-[-0.64px] mx-auto max-w-3xl text-balance text-center text-white">
-          Hive vs WunderGraph Cosmo: a standard supergraph any router can run
+          Hive vs WunderGraph Cosmo
         </h1>
         <p class="mx-auto w-[640px] max-w-[80%] text-center leading-6 text-white/80">
           Most teams leaving Apollo GraphOS put Hive and WunderGraph Cosmo side by side. Both are
@@ -277,8 +277,9 @@ const faqs: [string, string][] = [
                 Migrate the router at your own pace
               </h3>
               <p class="mt-2 text-green-800">
-                Adopt Hive's schema registry and composition today, keep your current router serving
-                traffic, and cut over to Hive Gateway or Hive Router only when you're ready.
+                Adopt Hive's schema registry and composition today, keep Apollo Router or any other
+                router that reads a supergraph SDL serving traffic, and cut over to Hive Gateway or
+                Hive Router only when you're ready.
               </p>
             </li>
             <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
@@ -466,7 +467,7 @@ const faqs: [string, string][] = [
               Point a router at it, on your schedule
             </h3>
             <p class="mt-2 text-green-800">
-              Keep Apollo Router - or whatever's serving traffic today - running against that
+              Keep Apollo Router - or any router that reads a supergraph SDL - running against that
               supergraph, and cut over to Hive Gateway or Hive Router only when you're ready. No
               router migration required to leave GraphOS.{' '}
               <a
