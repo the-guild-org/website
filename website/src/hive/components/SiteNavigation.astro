@@ -764,8 +764,15 @@ const externalProps = (href: string) =>
           event.preventDefault();
           trigger.focus();
         } else if (!event.shiftKey && document.activeElement === links.at(-1)) {
-          const next = triggers[index + 1];
-          if (!next) return closeMenu();
+          // After the last menu, continue with whatever follows the triggers
+          // in the header (Pricing, search, Contact, Sign in), which sit before
+          // the menu contents in the DOM and would otherwise be skipped.
+          const headerControls = [
+            ...(navigation?.querySelectorAll<HTMLElement>('a[href], button') ?? []),
+          ].filter(item => !item.closest('[data-menu-content]') && item.offsetParent !== null);
+          const next = triggers[index + 1] ?? headerControls[headerControls.indexOf(trigger) + 1];
+          if (!triggers[index + 1]) closeMenu();
+          if (!next) return;
           event.preventDefault();
           next.focus();
         }
