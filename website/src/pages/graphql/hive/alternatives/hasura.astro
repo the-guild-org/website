@@ -1,0 +1,530 @@
+---
+import BaseHead from '~hive/components/BaseHead.astro';
+import ExploreMainProductCards from '~hive/components/ExploreMainProductCards.astro';
+import FrequentlyAskedQuestions from '~hive/components/FrequentlyAskedQuestions.astro';
+import FederationCompatibleBenchmarksSection from '~hive/components/gateway/FederationCompatibleBenchmarksSection.astro';
+import GetYourAPIGameRightSection from '~hive/components/GetYourAPIGameRightSection.astro';
+import SiteFooter from '~hive/components/SiteFooter.astro';
+import SiteNavigation from '~hive/components/SiteNavigation.astro';
+import { withBase } from '~hive/lib/base-path';
+import '~hive/styles/global.css';
+
+// Every statement about Hasura on this page comes from Hasura's own docs, pricing page, blog or
+// repository, linked under the comparison table. Re-check them before changing the copy.
+
+interface ComparisonRow {
+  feature: string;
+  hasura: string;
+  hive: string;
+}
+
+const comparisonRows: ComparisonRow[] = [
+  {
+    feature: 'What it is',
+    hive: 'A federation platform: schema registry, router and gateway in front of GraphQL services you own',
+    hasura:
+      'An engine that generates a GraphQL API from your databases, with Actions, remote schemas and connectors for everything else',
+  },
+  {
+    feature: 'License',
+    hive: 'MIT - registry, composition, router, gateway and CLI',
+    hasura:
+      'Engine is Apache 2.0. Hasura v2 keeps several features for its Enterprise edition; the Hasura DDN CLI, console and LSP are proprietary',
+  },
+  {
+    feature: 'Self-hosting',
+    hive: 'Every component, including the schema registry, checks, usage insights and CDN',
+    hasura:
+      'Hasura DDN engine and connectors can be self-hosted, without the control plane: no built-in CI/CD, schema registry or API analytics, and the CLI still signs in to a Hasura account',
+  },
+  {
+    feature: 'Composition',
+    hive: 'Apollo Federation v1 and v2 - a standard supergraph any Federation router can run',
+    hasura:
+      'Hasura-specific: remote schemas and remote relationships in v2, supergraph metadata over connectors in DDN. Hasura can be a Federation subgraph, not a Federation router',
+  },
+  {
+    feature: 'Schema registry and checks',
+    hive: 'Schema checks in CI, breaking changes judged against real traffic, contracts, approvals - on every plan and when self-hosted',
+    hasura:
+      'Schema registry with diffs and alerts on Hasura Cloud (v2) and on paid DDN plans; not available when self-hosting DDN',
+  },
+  {
+    feature: 'Upgrade path',
+    hive: 'Adopt one piece at a time; your subgraphs and supergraph stay standard GraphQL',
+    hasura:
+      'No in-place upgrade from Hasura v2 to DDN; Hasura recommends a feature-by-feature manual migration',
+  },
+  {
+    feature: 'Observability',
+    hive: 'OpenTelemetry traces and Prometheus metrics in the open-source router and gateway',
+    hasura:
+      'OpenTelemetry export in v2 on Hasura Cloud and Self-Hosted Enterprise, not in the Community Edition',
+  },
+  {
+    feature: 'Pricing',
+    hive: 'Free to self-host; Hive Cloud is priced by operations collected, with unlimited seats, schemas and subgraphs',
+    hasura:
+      'DDN from $5 per active model per month; Hasura Cloud v2 Professional from $1.50 per active hour',
+  },
+  {
+    feature: 'Generated CRUD API over a database',
+    hive: 'Through GraphQL Mesh, which generates a Federation subgraph from PostgreSQL (built on PostGraphile), MySQL, SQLite or Neo4j. Or keep Hasura as a subgraph',
+    hasura: 'Yes - built in, and what Hasura is best known for',
+  },
+];
+
+const faqs: [string, string][] = [
+  [
+    'Is Hive a drop-in replacement for Hasura?',
+    'No, and it does not need to be. Hasura generates a GraphQL API from your database; Hive is the federation layer in front of GraphQL services: a schema registry, a router and a gateway. Hive replaces the parts of Hasura that act as a gateway and a registry - remote schemas, remote relationships, schema diffs. For the generated API, GraphQL Mesh can generate a subgraph from your database, or you can keep Hasura as one subgraph for as long as you like.',
+  ],
+  [
+    'Can I migrate from Hasura incrementally?',
+    'Yes. Hasura documents that it can act as an Apollo Federation subgraph, both <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://hasura.io/docs/2.0/data-federation/apollo-federation/" target="_blank" rel="noreferrer">Hasura v2</a> and <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://hasura.io/docs/3.0/graphql-api/apollo-federation" target="_blank" rel="noreferrer">Hasura DDN</a>. Publish it to Hive as a subgraph, put Hive Router or Hive Gateway in front, and your clients keep the same queries. From then on, each type or field you move into a service of your own is a schema change Hive checks before it ships.',
+  ],
+  [
+    'Do I have to move my database?',
+    'No. Your database stays where it is. Only the API layer in front of it changes, and it can change one piece at a time.',
+  ],
+  [
+    'Can I upgrade Hasura v2 to Hasura DDN in place?',
+    'No. Hasura states there is <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://hasura.io/docs/3.0/upgrade/guide" target="_blank" rel="noreferrer">no in-place upgrade path from Hasura v2 to Hasura DDN</a> and recommends a feature-by-feature manual migration. If you are planning that work anyway, it is a good moment to decide where the API layer should live.',
+  ],
+  [
+    'Is Hasura v2 still supported?',
+    'Yes. Hasura maintains v2 under a <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://hasura.io/legal/support-policy-hasura-v2" target="_blank" rel="noreferrer">long-term support policy</a> and says LTS releases will not receive the features introduced in Hasura DDN. In June 2025 Hasura announced <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://hasura.io/blog/from-graphql-to-promptql-a-new-chapter-begins" target="_blank" rel="noreferrer">PromptQL as its new chapter</a>, and said the GraphQL Engine and DDN will continue to be hosted and maintained.',
+  ],
+  [
+    'What replaces the auto-generated CRUD API?',
+    '<a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/mesh">GraphQL Mesh</a>, The Guild\'s open-source framework that turns a data source into a Federation subgraph. It generates a GraphQL schema from <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/mesh/v1/source-handlers/postgres">PostgreSQL</a> (built on PostGraphile), <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/mesh/v1/source-handlers/mysql">MySQL</a>, SQLite and Neo4j, and from REST, gRPC and SOAP services. You can mix approaches: generate the subgraph for tables that are fine as CRUD, keep Hasura as a subgraph where it already works, and write the subgraphs that carry real business logic yourself with <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/yoga-server">GraphQL Yoga</a> or any GraphQL server.',
+  ],
+  [
+    'What replaces Hasura remote schemas and remote relationships?',
+    'Apollo Federation. Each remote schema becomes a subgraph, and a remote relationship becomes an entity with <code class="font-mono text-green-1000">@key</code> that another subgraph extends. Hive composes them into one supergraph and <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/router">Hive Router</a> or <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/gateway">Hive Gateway</a> plans the query across them. REST and gRPC services can join without a rewrite through <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/mesh">GraphQL Mesh</a>.',
+  ],
+  [
+    'What replaces Hasura permissions, Actions and event triggers?',
+    'Authentication and coarse authorization move to the router or gateway: JWT validation and the <code class="font-mono text-green-1000">@authenticated</code>, <code class="font-mono text-green-1000">@requiresScopes</code> and <code class="font-mono text-green-1000">@policy</code> directives. Row-level rules move into the subgraph that owns the data, or into Postgres row-level security. Actions become ordinary resolvers in a subgraph. Event and cron triggers are not part of Hive; keep them in Hasura or move them to your queue or scheduler.',
+  ],
+  [
+    'Does Hasura support Apollo Federation?',
+    'As a subgraph, yes. Hasura v2 supports the Federation v1 subgraph spec for database tables, and Hasura DDN documents compliance with the Federation subgraph specification. As a gateway, Hasura composes with its own mechanisms, not Apollo Federation. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/federation-support">See which Federation versions and directives Hive supports</a>.',
+  ],
+  [
+    'Is Hasura open source?',
+    'The engines are: Hasura v2 and the v3 engine behind DDN are Apache 2.0. Around them, Hasura v2 reserves features such as OpenTelemetry export, caching and API limits for its <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://hasura.io/docs/2.0/enterprise/overview/" target="_blank" rel="noreferrer">Enterprise edition</a>, and Hasura staff have said the <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://github.com/hasura/graphql-engine/discussions/10556" target="_blank" rel="noreferrer">DDN CLI, web console and LSP are proprietary</a>. Every part of Hive, including the registry and the CLI, is MIT licensed.',
+  ],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <BaseHead
+      description="Hive is an open-source, MIT-licensed alternative to Hasura for GraphQL federation. Keep your database, run Hasura as a subgraph on day one and migrate piece by piece."
+      title="Hasura Alternative | Open-Source GraphQL Federation | Hive"
+    />
+  </head>
+  <body class="text-green-1000 bg-white font-sans [color-scheme:light]">
+    <SiteNavigation />
+    <main class="text-green-1000 light mx-auto max-w-360 overflow-hidden">
+      <!-- Hero -->
+      <div class="bg-green-1000 relative isolate flex max-w-360 flex-col gap-6 overflow-hidden rounded-3xl px-4 py-6 sm:pb-28 sm:pt-12 md:gap-8 lg:pb-[168px] lg:pt-24 mx-4 max-sm:mt-2 md:mx-6">
+        <div class="pointer-events-none absolute inset-0 overflow-hidden">
+          <svg
+            class="pointer-events-none absolute left-[-46px] top-[-20px] size-[200px] rotate-180 md:left-[-186px] md:top-[-76px] md:size-auto"
+            height="432"
+            preserveAspectRatio="xMidYMid meet"
+            viewBox="0 0 432 432"
+            width="432"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M.75 431v.25h90.24V160.868c0-38.596 31.282-69.878 69.878-69.878H431.25V.75H191.864a47.017 47.017 0 0 0-33.23 13.771l-68.07 68.071-7.972 7.971-68.07 68.071A47.018 47.018 0 0 0 .75 191.864V431Z"
+              fill="url(#hasura-alt-hero-arch-a)"
+              stroke="url(#hasura-alt-hero-arch-b)"
+              stroke-width=".5"
+            ></path>
+          </svg>
+          <svg
+            class="pointer-events-none absolute bottom-0 right-[-53px] size-[200px] md:-bottom-32 md:size-auto lg:bottom-0 lg:right-[-72px]"
+            height="432"
+            preserveAspectRatio="xMidYMid meet"
+            viewBox="0 0 432 432"
+            width="432"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M.75 431v.25h90.24V160.868c0-38.596 31.282-69.878 69.878-69.878H431.25V.75H191.864a47.017 47.017 0 0 0-33.23 13.771l-68.07 68.071-7.972 7.971-68.07 68.071A47.018 47.018 0 0 0 .75 191.864V431Z"
+              fill="url(#hasura-alt-hero-arch-a)"
+              stroke="url(#hasura-alt-hero-arch-b)"
+              stroke-width=".5"
+            ></path>
+          </svg>
+          <svg class="absolute -z-10" height="432" viewBox="0 0 432 432" width="432">
+            <defs>
+              <linearGradient
+                gradientUnits="userSpaceOnUse"
+                id="hasura-alt-hero-arch-a"
+                x1="48.5"
+                x2="302.5"
+                y1="53.5"
+                y2="341"
+              >
+                <stop stop-color="#fff" stop-opacity=".1"></stop>
+                <stop offset="1" stop-color="#fff" stop-opacity=".3"></stop>
+              </linearGradient>
+              <linearGradient
+                gradientUnits="userSpaceOnUse"
+                id="hasura-alt-hero-arch-b"
+                x1="1"
+                x2="431"
+                y1="1"
+                y2="431"
+              >
+                <stop stop-color="#fff" stop-opacity=".1"></stop>
+                <stop offset="1" stop-color="#fff" stop-opacity=".4"></stop>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+
+        <p class="relative z-10 mx-auto text-center text-sm font-medium uppercase tracking-wide text-white/60">
+          Hasura alternative
+        </p>
+        <h1 class="group text-4xl leading-[1.2] md:text-[4rem] md:leading-[1.1875] tracking-[-0.64px] mx-auto max-w-3xl text-balance text-center text-white">
+          The open-source federation alternative to Hasura
+        </h1>
+        <p class="mx-auto w-[640px] max-w-[80%] text-center leading-6 text-white/80">
+          Hive is an MIT-licensed GraphQL federation platform: a schema registry, a router and a
+          gateway you can self-host in full. Keep your database and keep Hasura running as a
+          subgraph on day one, then replace it piece by piece, with GraphQL Mesh generating
+          subgraphs from your database and services.
+        </p>
+        <div class="relative z-10 mx-auto max-w-full px-2">
+          <span class="inline-flex max-w-full items-center gap-2 rounded-3xl border border-white/30 bg-white/10 px-4 py-1.5 text-left text-sm text-white sm:text-nowrap">
+            <span class="inline-block size-2.5 shrink-0 rounded-full bg-positive-bright"></span>
+            MIT licensed · Self-host every component · Migrate one piece at a time
+          </span>
+        </div>
+        <div class="relative z-10 flex flex-col justify-center gap-2 px-0.5 sm:flex-row sm:gap-4">
+          <a
+            class="relative flex items-center justify-center gap-2 text-nowrap rounded-lg px-6 py-3 font-medium leading-6 text-green-1000 bg-primary hover:bg-white focus-visible:outline-4 focus-visible:outline-offset-0 focus-visible:outline-white/40 sm:w-fit"
+            href="https://app.graphql-hive.com/"
+            title="Get started with Hive Gateway and Hive Router"
+          >
+            <span class="absolute inset-0 rounded-lg border border-green-800"></span>
+            Get started for free
+          </a>
+          <a
+            class="relative flex items-center justify-center gap-2 text-nowrap rounded-lg px-6 py-3 font-medium leading-6 text-green-1000 bg-green-300 hover:bg-green-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-green-300/40 sm:w-fit"
+            data-contact-link
+            href="https://the-guild.dev/#talk-to-an-engineer"
+            title="Talk to an expert about migrating from Hasura"
+          >
+            <span class="absolute inset-0 rounded-lg border border-green-800"></span>
+            Talk to an expert
+          </a>
+        </div>
+
+        <div class="pointer-events-none absolute inset-0 overflow-hidden">
+          <svg
+            class="pointer-events-none absolute right-0 top-[-22px] overflow-visible firefox-highlight-fix"
+            fill="#86B6C1"
+            height="674"
+            viewBox="0 0 895 674"
+            width="895"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <g filter="url(#hasura-alt-hero-highlight-blur)">
+              <path d="M350 280.534C350 296.208 356.24 311.261 367.33 322.351L453.447 408.468L463.532 418.553L549.649 504.67C560.739 515.76 575.792 522 591.466 522L894 522L894 408.468L552.251 408.468C503.249 408.468 463.532 368.751 463.532 319.749L463.532 -22L350 -22L350 280.534Z"></path>
+            </g>
+            <defs>
+              <filter
+                color-interpolation-filters="sRGB"
+                filterUnits="userSpaceOnUse"
+                height="1244"
+                id="hasura-alt-hero-highlight-blur"
+                width="1244"
+                x="-3.05176e-05"
+                y="-372"
+              >
+                <feFlood flood-opacity="0" result="BackgroundImageFix"></feFlood>
+                <feBlend
+                  in="SourceGraphic"
+                  in2="BackgroundImageFix"
+                  mode="normal"
+                  result="shape"
+                ></feBlend>
+                <feGaussianBlur result="effect1_foregroundBlur" stdDeviation="175"></feGaussianBlur>
+              </filter>
+            </defs>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Value props -->
+      <div class="relative mt-6 sm:mt-[-72px]">
+        <section class="border-beige-400 isolate mx-auto w-[1200px] max-w-full rounded-3xl bg-white sm:max-w-[calc(100%-4rem)] sm:border sm:p-6">
+          <div class="mx-auto max-w-[880px] px-4 pt-6 text-center md:px-0 md:pt-12">
+            <h2 class="group text-3xl leading-[1.2] tracking-[-0.2px] text-green-1000 md:text-4xl">
+              Why teams look beyond Hasura
+            </h2>
+          </div>
+          <ul class="mt-6 grid grid-cols-1 gap-6 p-4 md:mt-12 md:grid-cols-2 md:gap-8 md:p-12">
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+                Moving to Hasura DDN is a migration, not an upgrade
+              </h3>
+              <p class="mt-2 text-green-800">
+                Hasura says there is no in-place upgrade path from v2 to DDN and recommends
+                migrating feature by feature. If the work has to be done either way, you can choose
+                where it lands.
+              </p>
+            </li>
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+                An API you design, not one your tables dictate
+              </h3>
+              <p class="mt-2 text-green-800">
+                A generated API mirrors the database, so a table change is an API change. With
+                federation, each team owns a subgraph with a schema it designed, and Hive checks
+                every change against the operations your clients really send.
+              </p>
+            </li>
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+                Open source all the way down
+              </h3>
+              <p class="mt-2 text-green-800">
+                Hive Console, Hive Router, Hive Gateway and the CLI are MIT licensed, and you can
+                self-host all of it, schema registry included. Nothing is held back for an
+                enterprise edition or a hosted control plane.
+              </p>
+            </li>
+            <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
+              <h3 class="text-xl font-medium leading-[1.4] text-green-1000">
+                Standard federation, no proprietary metadata
+              </h3>
+              <p class="mt-2 text-green-800">
+                Your supergraph is plain Apollo Federation SDL that any Federation router can run.
+                Subgraphs are ordinary GraphQL services in Git, reviewed and tested like the rest of
+                your code.
+              </p>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <!-- What migrating looks like -->
+      <section class="p-6 sm:py-20 md:py-24">
+        <h2 class="group text-4xl leading-[1.2] md:text-5xl md:leading-[1.16667] tracking-[-0.48px] text-balance text-center">
+          What migrating from Hasura looks like
+        </h2>
+        <p class="relative mx-auto mt-4 max-w-[700px] text-center text-green-800">
+          Your database does not move, and your clients keep working at every step.
+        </p>
+        <ol class="mt-6 flex flex-row flex-wrap justify-center gap-2 md:mt-16 md:gap-6">
+          <li class="flex-1 rounded-2xl md:rounded-3xl bg-beige-100 p-6 md:p-12">
+            <span class="text-sm font-medium uppercase tracking-wide text-green-700">Step 1</span>
+            <h3 class="mt-2 text-xl font-medium leading-[1.4] text-green-1000">
+              Publish Hasura as a subgraph
+            </h3>
+            <p class="mt-2 text-green-800">
+              Turn on Apollo Federation in Hasura and publish its schema to Hive with{' '}
+              <code class="font-mono text-green-1000">hive schema:publish</code>. Hive composes the
+              supergraph and starts checking every change.{' '}
+              <a
+                class="hive-focus underline underline-offset-2"
+                href={withBase('/docs/schema-registry/get-started/apollo-federation')}
+              >
+                See the Federation guide
+              </a>
+              .
+            </p>
+          </li>
+          <li class="flex-1 basis-full rounded-2xl md:basis-0 md:rounded-3xl bg-beige-100 p-6 md:p-12">
+            <span class="text-sm font-medium uppercase tracking-wide text-green-700">Step 2</span>
+            <h3 class="mt-2 text-xl font-medium leading-[1.4] text-green-1000">
+              Put Hive Router or Hive Gateway in front
+            </h3>
+            <p class="mt-2 text-green-800">
+              Clients talk to the router, and the router talks to Hasura. Nothing else changes yet,
+              and you can compare{' '}
+              <a class="hive-focus underline underline-offset-2" href={withBase('/router')}>
+                Hive Router
+              </a>{' '}
+              and{' '}
+              <a class="hive-focus underline underline-offset-2" href={withBase('/gateway')}>
+                Hive Gateway
+              </a>{' '}
+              before you choose.
+            </p>
+          </li>
+          <li class="flex-1 basis-full rounded-2xl md:rounded-3xl lg:basis-0 bg-beige-100 p-6 md:p-12">
+            <span class="text-sm font-medium uppercase tracking-wide text-green-700">Step 3</span>
+            <h3 class="mt-2 text-xl font-medium leading-[1.4] text-green-1000">
+              Move one piece at a time
+            </h3>
+            <p class="mt-2 text-green-800">
+              Turn remote schemas into subgraphs, Actions into resolvers, and the tables with real
+              business logic into services you own. Use usage insights to see which fields are safe
+              to move. For plain CRUD, generate a subgraph from the database with GraphQL Mesh, or
+              leave it in Hasura for as long as it earns its place.
+            </p>
+          </li>
+        </ol>
+      </section>
+
+      <!-- Comparison table -->
+      <section class="mx-4 py-6 sm:py-20 md:mx-6 md:py-24">
+        <h2 class="group text-4xl leading-[1.2] md:text-5xl md:leading-[1.16667] tracking-[-0.48px] text-balance text-center">
+          Hive vs Hasura
+        </h2>
+        <p class="relative mx-auto mt-4 max-w-[700px] text-center text-green-800">
+          Where the two differ, from licensing and self-hosting to how each composes a graph.
+        </p>
+        <div class="hive-focus nextra-scrollbar border-beige-400 mt-6 overflow-x-auto rounded-2xl border md:mt-16 max-sm:-mx-4">
+          <table class="w-full min-w-[640px] border-collapse text-left">
+            <thead>
+              <tr class="bg-beige-100">
+                <th class="border-b border-beige-400 p-4 font-medium text-green-1000">
+                  GraphQL platform
+                </th>
+                <th class="bg-green-100 border-b border-beige-400 p-4 font-medium text-green-1000">
+                  Hive Platform
+                </th>
+                <th class="border-b border-beige-400 p-4 font-medium text-green-1000">Hasura</th>
+              </tr>
+            </thead>
+            <tbody>
+              {comparisonRows.map(row => (
+                <tr class="border-t border-beige-400">
+                  <td class="p-4 font-medium text-green-1000">{row.feature}</td>
+                  <td class="bg-green-100/60 p-4 text-sm text-green-800">{row.hive}</td>
+                  <td class="p-4 text-sm text-green-800">{row.hasura}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p class="mt-4 text-sm text-green-700">
+          Sources, all from Hasura:{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://hasura.io/docs/3.0/upgrade/guide"
+            target="_blank"
+            rel="noreferrer"
+          >
+            the v2 to DDN upgrade guide
+          </a>
+          ,{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://hasura.io/docs/3.0/deployment/overview/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            DDN deployment options
+          </a>
+          ,{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://hasura.io/docs/2.0/enterprise/overview/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            v2 Enterprise features
+          </a>
+          ,{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://hasura.io/docs/2.0/data-federation/apollo-federation/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Apollo Federation in v2
+          </a>
+          ,{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://hasura.io/docs/3.0/graphql-api/apollo-federation"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Apollo Federation in DDN
+          </a>
+          ,{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://hasura.io/docs/2.0/data-federation/schema-registry/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            the v2 schema registry
+          </a>
+          ,{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://hasura.io/docs/2.0/observability/opentelemetry/graphql-engine/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            OpenTelemetry in v2
+          </a>
+          ,{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://hasura.io/pricing"
+            target="_blank"
+            rel="noreferrer"
+          >
+            DDN pricing
+          </a>{' '}
+          and{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://hasura.io/docs/2.0/hasura-cloud/plans/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Hasura Cloud plans
+          </a>
+          , as of November 2026.
+        </p>
+      </section>
+      <FederationCompatibleBenchmarksSection class="mx-4 md:mx-6" />
+
+      <FrequentlyAskedQuestions
+        faqs={faqs}
+        heading="Frequently Asked Questions"
+        class="mx-4 md:mx-6"
+      />
+
+      <ExploreMainProductCards class="max-lg:mx-4 max-lg:my-8" />
+
+      <GetYourAPIGameRightSection class="mx-4 mb-6 md:mx-6" />
+    </main>
+
+    <SiteFooter />
+
+    <script>
+      document.querySelectorAll<HTMLAnchorElement>('[data-contact-link]').forEach(link => {
+        link.addEventListener('click', event => {
+          const crisp = (
+            globalThis as typeof globalThis & {
+              $crisp?: { push(args: unknown[]): void };
+            }
+          ).$crisp;
+          if (crisp) {
+            crisp.push(['do', 'chat:open']);
+            event.preventDefault();
+          }
+        });
+      });
+    </script>
+  </body>
+</html>

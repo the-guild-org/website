@@ -19,23 +19,37 @@ interface ComparisonRow {
 const comparisonRows: ComparisonRow[] = [
   {
     feature: 'Supergraph output',
-    hive: 'Standard, spec-compliant Supergraph SDL - plain GraphQL text you can read and diff',
-    cosmo: 'Custom compiled router config (config.json), produced by the wgc CLI',
+    hive: 'Standard Supergraph SDL - plain GraphQL text you can read and diff - composed by Hive and served from its CDN',
+    cosmo:
+      'A Cosmo Router execution config (JSON), produced by wgc router compose or the control plane',
   },
   {
     feature: 'Router compatibility',
     hive: 'Hive Gateway, Hive Router, Apollo Router, or any Federation-compliant router',
-    cosmo: 'Cosmo Router - the compiled config is not a portable supergraph',
+    cosmo:
+      'Cosmo Router. For Apollo Router or Gateway, a compatibility mode has you re-compose the subgraphs with Apollo Rover',
   },
   {
     feature: 'Migrating the router',
     hive: 'Swap routers independently of your schema registry, at your own pace',
-    cosmo: 'Tied to the wgc compose → Cosmo Router build pipeline',
+    cosmo:
+      'Possible through the compatibility mode: a webhook you run fetches the subgraphs and re-composes them with Rover on every change',
   },
   {
     feature: 'Composition implementation',
-    hive: 'Our own open-source, MIT-licensed implementation (federation-composition)',
-    cosmo: "Part of Cosmo's Apache 2.0 licensed composition and wgc build pipeline",
+    hive: 'Our own MIT-licensed implementation (federation-composition), which emits the Supergraph SDL directly',
+    cosmo:
+      "Cosmo's Apache 2.0 licensed composition for Cosmo Router; an Apollo-compatible supergraph comes from Apollo's Rover composition (Elastic License v2)",
+  },
+  {
+    feature: 'License',
+    hive: 'MIT - registry, composition, router and gateway',
+    cosmo: 'Apache 2.0',
+  },
+  {
+    feature: 'Federation compatibility, tested in the open',
+    hive: 'Hive Router passes all 210 test cases of the open <a class="hive-focus underline underline-offset-2" href="https://the-guild.dev/graphql/hive/federation-gateway-audit">Federation Gateway Audit</a>',
+    cosmo: 'Cosmo Router passes 208 of 210 in the same audit',
   },
   {
     feature: 'Federation v1 & v2 support',
@@ -49,9 +63,9 @@ const comparisonRows: ComparisonRow[] = [
   },
   {
     feature: 'Leaving Apollo GraphOS',
-    hive: 'Keep Apollo Router running - only the schema registry and composition change on day one',
+    hive: 'Keep Apollo Router running - Hive composes the supergraph and ships a build of Apollo Router that loads it and reports usage',
     cosmo:
-      "Requires adopting Cosmo Router immediately, since Cosmo's composition doesn't target a portable supergraph SDL",
+      'Move to Cosmo Router, or keep Apollo Router by operating the Rover-based compatibility pipeline yourself',
   },
 ];
 
@@ -62,7 +76,7 @@ const faqs: [string, string][] = [
   ],
   [
     "I'm leaving Apollo GraphOS - do I have to migrate my router to evaluate Hive vs Cosmo?",
-    "Only with Cosmo. Hive's composition emits a standard supergraph SDL - the same format Apollo Router already runs - so you can move your schema registry to Hive and keep Apollo Router serving traffic while you evaluate. Cosmo's composition targets its own compiled router config, so adopting Cosmo means adopting Cosmo Router at the same time.",
+    'No, with either. Hive composes a standard supergraph SDL itself - the same format Apollo Router already runs - and serves it from its CDN, so you move the schema registry and Apollo Router keeps serving traffic. Cosmo composes a config for Cosmo Router; to keep Apollo Router it documents a <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://cosmo-docs.wundergraph.com/tutorial/using-apollo-router-gateway-with-cosmo-oss-schema-registry" target="_blank" rel="noreferrer">compatibility mode</a> in which a webhook you operate fetches the subgraphs and re-composes them with Apollo Rover on every schema change.',
   ],
   [
     'Can I migrate from WunderGraph Cosmo without rewriting my subgraphs?',
@@ -74,11 +88,19 @@ const faqs: [string, string][] = [
   ],
   [
     "Is Hive's composition really open source?",
-    'Yes. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://github.com/graphql-hive/federation-composition" target="_blank" rel="noreferrer">federation-composition</a> is our own MIT-licensed implementation of the Federation v1 and v2 composition algorithm, not a step hidden inside a CLI build pipeline.',
+    'Yes. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://github.com/graphql-hive/federation-composition" target="_blank" rel="noreferrer">federation-composition</a> is our own MIT-licensed implementation of the Federation v1 and v2 composition algorithm, and it emits the standard supergraph SDL directly.',
+  ],
+  [
+    'Are Hive and WunderGraph Cosmo both open source?',
+    'Yes. Hive is MIT licensed and Cosmo is Apache 2.0 licensed, and both can be self-hosted or used as a managed cloud. The practical differences are the supergraph format, which routers you can run without extra tooling, and how each scores in open compatibility and performance tests.',
+  ],
+  [
+    'How do Hive Router and Cosmo Router compare on Federation compatibility and performance?',
+    'In the open <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/hive/federation-gateway-audit">Federation Gateway Audit</a>, Hive Router passes all 210 test cases and Cosmo Router passes 208. The <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/hive/federation-gateway-performance">Federation Gateway Performance benchmark</a> compares throughput, latency and memory under the same load. Both are open source, so you can rerun them.',
   ],
   [
     'How do you verify Federation spec compliance?',
-    'We maintain an open-source <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/hive/federation-gateway-audit" target="_blank" rel="noreferrer">Federation compatibility audit</a> with published, reproducible results for Hive Gateway and other gateways. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/federation-support">See our full Federation v1 & v2 support breakdown</a>.',
+    'We maintain an open-source <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="https://the-guild.dev/graphql/hive/federation-gateway-audit" target="_blank" rel="noreferrer">Federation compatibility audit</a> with published, reproducible results for Hive Router, Hive Gateway, Cosmo Router and other gateways. <a class="hive-focus underline decoration-blue-500 underline-offset-2" href="/federation-support">See our full Federation v1 & v2 support breakdown</a>.',
   ],
 ];
 ---
@@ -89,8 +111,8 @@ const faqs: [string, string][] = [
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width" />
     <BaseHead
-      description="Comparing Hive and WunderGraph Cosmo as an alternative to Apollo GraphOS? Hive composes a standard, portable Supergraph SDL, so you can leave GraphOS without migrating your router. Cosmo's compiled router config forces that migration on day one."
-      title="Hive vs WunderGraph Cosmo: Leaving Apollo GraphOS Without Migrating Your Router"
+      description="Hive vs WunderGraph Cosmo: both are open-source GraphQL federation platforms. Hive composes a standard supergraph SDL, so any Federation router runs it. Compare them."
+      title="Hive vs WunderGraph Cosmo | Open-Source GraphQL Federation | Hive"
     />
   </head>
   <body class="text-green-1000 bg-white font-sans [color-scheme:light]">
@@ -158,19 +180,20 @@ const faqs: [string, string][] = [
         </div>
 
         <p class="relative z-10 mx-auto text-center text-sm font-medium uppercase tracking-wide text-white/60">
-          Evaluating alternatives to Apollo GraphOS?
+          WunderGraph Cosmo alternative
         </p>
         <h1 class="group text-4xl leading-[1.2] md:text-[4rem] md:leading-[1.1875] tracking-[-0.64px] mx-auto max-w-3xl text-balance text-center text-white">
-          Leaving Apollo GraphOS doesn't have to mean migrating the router too
+          Hive vs WunderGraph Cosmo: a standard supergraph any router can run
         </h1>
         <p class="mx-auto w-[640px] max-w-[80%] text-center leading-6 text-white/80">
-          Most teams comparing life after Apollo GraphOS put Hive and WunderGraph Cosmo side by
-          side. Hive composes the same standard Supergraph SDL that Apollo Router already runs, so
-          you can switch schema registries without touching your router. Cosmo can't offer that -
-          its composition targets Cosmo Router's own compiled config, not a portable supergraph.
+          Most teams leaving Apollo GraphOS put Hive and WunderGraph Cosmo side by side. Both are
+          open source. Hive composes the same standard Supergraph SDL that Apollo Router already
+          runs, so you can switch schema registries without touching your router. Cosmo composes a
+          config for Cosmo Router, and keeping another router means re-composing with Apollo's Rover
+          yourself.
         </p>
-        <div class="relative z-10 mx-auto">
-          <span class="inline-flex items-center gap-2 text-nowrap rounded-3xl border border-white/30 bg-white/10 px-4 py-1.5 text-sm text-white">
+        <div class="relative z-10 mx-auto max-w-full px-2">
+          <span class="inline-flex max-w-full items-center gap-2 rounded-3xl border border-white/30 bg-white/10 px-4 py-1.5 text-left text-sm text-white sm:text-nowrap">
             <span class="inline-block size-2.5 shrink-0 rounded-full bg-positive-bright"></span>
             Federation v1 &amp; v2 compatible · MIT licensed · Self-host or Hive Cloud
           </span>
@@ -246,7 +269,7 @@ const faqs: [string, string][] = [
               </h3>
               <p class="mt-2 text-green-800">
                 Composition emits a plain-text, spec-compliant supergraph you can read and diff
-                yourself - not a compiled binary or JSON blob tied to one vendor's runtime.
+                yourself - not an execution config written for one router.
               </p>
             </li>
             <li class="rounded-2xl bg-beige-100 p-6 md:p-8">
@@ -319,16 +342,16 @@ const faqs: [string, string][] = [
             </p>
             <ul class="mt-4 space-y-3 text-green-800">
               <li>
-                <span class="font-semibold text-green-1000">Router migration:</span> required
-                immediately
+                <span class="font-semibold text-green-1000">Router migration:</span> move to Cosmo
+                Router, or keep Apollo Router through a compatibility mode you operate
               </li>
               <li>
-                <span class="font-semibold text-green-1000">Composition output:</span> a
-                Cosmo-specific compiled router config (config.json), not a portable supergraph
+                <span class="font-semibold text-green-1000">Composition output:</span> a Cosmo
+                Router execution config; an Apollo supergraph is produced separately with Rover
               </li>
               <li>
                 <span class="font-semibold text-green-1000">What changes on day one:</span> your
-                schema registry and your router, at the same time
+                schema registry, plus either your router or a webhook and Rover pipeline to maintain
               </li>
             </ul>
           </div>
@@ -362,13 +385,50 @@ const faqs: [string, string][] = [
               {comparisonRows.map(row => (
                 <tr class="border-t border-beige-400">
                   <td class="p-4 font-medium text-green-1000">{row.feature}</td>
-                  <td class="bg-green-100/60 p-4 text-sm text-green-800">{row.hive}</td>
+                  <td class="bg-green-100/60 p-4 text-sm text-green-800" set:html={row.hive} />
                   <td class="p-4 text-sm text-green-800">{row.cosmo}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <p class="mt-4 text-sm text-green-700">
+          Sources:{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://cosmo-docs.wundergraph.com/cli/router/compose"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Cosmo's router compose reference
+          </a>
+          ,{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://cosmo-docs.wundergraph.com/tutorial/using-apollo-router-gateway-with-cosmo-oss-schema-registry"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Cosmo's guide to using Apollo Router with its registry
+          </a>
+          ,{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://github.com/wundergraph/cosmo/blob/main/LICENSE"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Cosmo's license
+          </a>{' '}
+          and the{' '}
+          <a
+            class="hive-focus underline underline-offset-2"
+            href="https://the-guild.dev/graphql/hive/federation-gateway-audit"
+          >
+            Federation Gateway Audit
+          </a>
+          , as of November 2026.
+        </p>
       </section>
 
       <!-- What switching looks like -->
@@ -397,7 +457,7 @@ const faqs: [string, string][] = [
             </h3>
             <p class="mt-2 text-green-800">
               Hive validates every subgraph and composes a plain-text, spec-compliant supergraph -
-              one you can inspect yourself, not a compiled config only one router understands.
+              one you can inspect yourself and hand to any Federation router.
             </p>
           </li>
           <li class="flex-1 basis-full rounded-2xl md:rounded-3xl lg:basis-0 bg-beige-100 p-6 md:p-12">
@@ -408,7 +468,21 @@ const faqs: [string, string][] = [
             <p class="mt-2 text-green-800">
               Keep Apollo Router - or whatever's serving traffic today - running against that
               supergraph, and cut over to Hive Gateway or Hive Router only when you're ready. No
-              router migration required to leave GraphOS.
+              router migration required to leave GraphOS.{' '}
+              <a
+                class="hive-focus underline underline-offset-2"
+                href={withBase('/docs/use-cases/apollo-graphos')}
+              >
+                Follow the migration guide
+              </a>
+              , or see{' '}
+              <a
+                class="hive-focus underline underline-offset-2"
+                href={withBase('/alternatives/apollo')}
+              >
+                Hive as an Apollo GraphOS alternative
+              </a>
+              .
             </p>
           </li>
         </ol>

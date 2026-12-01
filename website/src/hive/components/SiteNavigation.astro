@@ -107,6 +107,7 @@ const alternativesLinks = [
     name: 'WunderGraph Cosmo Alternative',
   },
   { href: '/alternatives/appsync', icon: rightCornerRaw, name: 'AWS AppSync Alternative' },
+  { href: '/alternatives/hasura', icon: rightCornerRaw, name: 'Hasura Alternative' },
 ];
 
 const developerLinks = [
@@ -735,6 +736,40 @@ const externalProps = (href: string) =>
     trigger.addEventListener('click', () =>
       activeMenu === trigger.dataset.menuTrigger ? closeMenu() : openMenu(trigger),
     );
+  });
+  // The open menu's links sit after every trigger in the DOM, so without help
+  // Tab goes from one trigger to the next (opening that menu instead) and never
+  // reaches the links. Tab from a trigger enters its menu, Tab from the last
+  // link continues to the next trigger, and Shift+Tab walks back out.
+  const menuLinks = (menu?: string) => [
+    ...(contents
+      .find(item => item.dataset.menuContent === menu)
+      ?.querySelectorAll<HTMLElement>('a[href], button') ?? []),
+  ];
+  triggers.forEach((trigger, index) => {
+    trigger.addEventListener('keydown', event => {
+      if (event.key !== 'Tab' || event.shiftKey) return;
+      if (activeMenu !== trigger.dataset.menuTrigger) return;
+      const first = menuLinks(activeMenu)[0];
+      if (!first) return;
+      event.preventDefault();
+      first.focus();
+    });
+    contents
+      .find(item => item.dataset.menuContent === trigger.dataset.menuTrigger)
+      ?.addEventListener('keydown', event => {
+        if (event.key !== 'Tab') return;
+        const links = menuLinks(trigger.dataset.menuTrigger);
+        if (event.shiftKey && document.activeElement === links[0]) {
+          event.preventDefault();
+          trigger.focus();
+        } else if (!event.shiftKey && document.activeElement === links.at(-1)) {
+          const next = triggers[index + 1];
+          if (!next) return closeMenu();
+          event.preventDefault();
+          next.focus();
+        }
+      });
   });
   navigation?.addEventListener('pointerenter', () => window.clearTimeout(closeTimeout));
   navigation?.addEventListener('pointerleave', event => {

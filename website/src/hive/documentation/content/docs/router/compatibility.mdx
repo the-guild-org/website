@@ -7,14 +7,27 @@ import { Callout } from "@hive/design-system/hive-components/callout";
 This page describes which [Federation](/federation) features are supported by Hive Router,
 along with the current implementation status of each.
 
-Hive Router targets the **Federation v2** specification. Federation features are shipped over time as
+Hive Router runs **Federation v1 and Federation v2 subgraphs**. Federation features are shipped over time as
 part of the [Federation specification versions](https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/reference/versions),
 so each feature below is mapped to the version that introduced it.
 
-<Callout title="Federation v1" type="warning">
-  Hive Router supports **Federation v2 only**. Federation v1 supergraphs are not
-  supported - compose your subgraphs with Federation v2 composition tools, or a
-  schema registry, before running them through the router.
+<Callout title="Federation v1 subgraphs are supported" type="info">
+  Subgraphs written for Federation v1 and for Federation v2 both work with Hive
+  Router, and you can mix them in one supergraph. What matters is how the
+  supergraph was composed: compose it with [Hive Console](/docs/schema-registry),
+  [`@theguild/federation-composition`](https://github.com/graphql-hive/federation-composition)
+  or Apollo's `@apollo/composition` (the library behind Rover), all of which
+  accept Federation v1 subgraphs.
+
+  The only thing Hive Router does not run is a supergraph produced by the legacy
+  `@apollo/federation` composition library, which Apollo replaced with
+  `@apollo/composition` when it released Federation v2 and has not maintained
+  since 2023.
+
+  Hive Console still offers composing with `@apollo/federation`, for historical
+  reasons and for teams on old Apollo Gateway versions. If your project uses it,
+  switch the project to Hive's native composition before serving its supergraph
+  with Hive Router.
 </Callout>
 
 ## Status Legend
