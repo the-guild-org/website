@@ -160,6 +160,7 @@ const bodyHtml = bodyMarkdown ? await renderMarkdown(bodyMarkdown) : undefined;
     display: none;
   }
 
+  /* The tab row and button styles mirror hive/components/mdx/PackageManagerTabs.astro; keep them in sync with it. */
   .plugin-api-docs :global(.code-tabs-list) {
     display: flex;
     overflow-x: auto;
@@ -194,7 +195,7 @@ const bodyHtml = bodyMarkdown ? await renderMarkdown(bodyMarkdown) : undefined;
   }
 
   .plugin-api-docs :global(.code-tabs[data-code-tabs-ready] .code-tab > pre.astro-code) {
-    margin: 0 -1px -1px;
+    margin: 0;
     border: 0;
     border-radius: 0 0 0.75rem 0.75rem;
     background: var(--color-fd-card);
@@ -226,6 +227,7 @@ const bodyHtml = bodyMarkdown ? await renderMarkdown(bodyMarkdown) : undefined;
     const tablist = document.createElement('div');
     tablist.className = 'code-tabs-list';
     tablist.setAttribute('role', 'tablist');
+    tablist.setAttribute('aria-label', 'Config value');
 
     const tabs = panels.map((panel, index): HTMLButtonElement => {
       const tab = document.createElement('button');
@@ -236,7 +238,6 @@ const bodyHtml = bodyMarkdown ? await renderMarkdown(bodyMarkdown) : undefined;
       tab.textContent = panel.querySelector(':scope > .code-tab-label')?.textContent ?? '';
       panel.id = `${groupId}-panel-${index}`;
       panel.setAttribute('role', 'tabpanel');
-      panel.tabIndex = 0;
       panel.setAttribute('aria-labelledby', tab.id);
       tablist.append(tab);
       return tab;
@@ -259,6 +260,9 @@ const bodyHtml = bodyMarkdown ? await renderMarkdown(bodyMarkdown) : undefined;
         select({ focus: false, selectedIndex: index });
       });
       tab.addEventListener('keydown', (event): void => {
+        if (event.altKey || event.ctrlKey || event.metaKey) {
+          return;
+        }
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
           return;
         }
