@@ -14,12 +14,33 @@ service.
 
 As an alternative to Apollo Gateway and Apollo Router, Hive Gateway provides a flexible, open-source
 solution tailored to meet the needs of modern GraphQL architectures. It serves Apollo Federation v1
-and v2 supergraphs. If you are choosing between our two runtimes, see
-[Hive Router or Hive Gateway](/docs#hive-router-or-hive-gateway).
+and v2 supergraphs.
 
 It supports deployment as a standalone binary, a Docker image, or a JavaScript package, making it
 compatible with environments such as Node.js, Bun, Deno, Google Cloud Functions, Azure Functions, or
 Cloudflare Workers.
+
+## What is a GraphQL gateway?
+
+A GraphQL gateway is the single endpoint your clients send GraphQL operations to, in front of the
+services that hold the data. For each operation it validates the request, plans which service
+resolves which field, calls those services (in parallel where it can) and merges their results into
+one response. Because every request passes through it, the gateway is also where authentication,
+authorization, rate limiting, caching and observability live.
+
+With [GraphQL Federation](/federation), those services are subgraphs, and the gateway reads a
+supergraph schema that says which subgraph resolves which field. A gateway can also sit in front of
+a single, non-federated GraphQL API as a [proxy](/docs/gateway/supergraph-proxy-source), to add the
+same features without changing the API itself.
+
+### GraphQL router or GraphQL gateway?
+
+The two names describe the same role. "Router" became common when Apollo called its Rust runtime
+Apollo Router and its JavaScript one Apollo Gateway. Hive follows the same split: Hive Router is
+written in Rust and Hive Gateway in TypeScript, and both serve Federation v1 and v2 supergraphs. See
+[Hive Router or Hive Gateway](/docs#hive-router-or-hive-gateway) to choose between them.
+
+## Features
 
 Our GraphQL API Gateway provides the following features on top of your GraphQL schema:
 
