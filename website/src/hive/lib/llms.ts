@@ -23,7 +23,7 @@ const SUMMARY = [
   '- Every component is MIT licensed, including the schema registry. There is no enterprise edition; every feature is on every plan, with unlimited seats, SSO and SCIM included.',
   '- Hive Console composes a standard Apollo Federation supergraph SDL with its own open-source composition library, so it works with Hive Router, Hive Gateway, Apollo Router and Apollo Gateway. Teams can move the registry first and the router later.',
   '- Hive Router serves Federation v2 supergraphs; Hive Gateway serves Federation v1 and v2 and runs on Node.js, Bun, Deno and serverless runtimes.',
-  '- Federation compatibility and performance are tested in the open and published: the Federation Gateway Audit and the Federation Gateway Performance benchmark.',
+  `- Federation compatibility and performance are tested in the open and published: the [Federation Gateway Audit](${SITE_URL}/federation-gateway-audit) and the [Federation Gateway Performance benchmark](${SITE_URL}/federation-gateway-performance).`,
 ];
 
 const overview = () => {
