@@ -1048,6 +1048,12 @@ constructed and is ready to be executed.
 Plugins can use this hook to observe the execution process or implement solutions such as response
 caching that bypass it entirely.
 
+<Callout type="info">
+  For an operation with [`@defer`](/docs/router/guides/defer), `on_end`
+  callbacks run once, before the primary part goes out, with `has_next: true`
+  on their payload. They see the primary part only, not the deferred ones.
+</Callout>
+
 ```rust
 async fn on_execute<'exec>(
     &'exec self,
@@ -1418,6 +1424,9 @@ execution. Use it to inspect or modify the error before it reaches the client.
 You can use this hook to implement custom error handling logic, such as masking certain error
 details, adding additional information to the error response, or transforming the error into a
 different format.
+
+With [`@defer`](/docs/router/guides/defer), the hook runs for the errors of every part, but only the
+primary part's errors can change the HTTP status code, since it's sent with the primary part.
 
 Like other request-scoped hooks (`on_http_request`, `on_execute`, etc.), the payload exposes both
 `context` and `request_context`, so you can accumulate per-request state across errors and read it
