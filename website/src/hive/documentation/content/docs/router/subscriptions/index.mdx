@@ -184,6 +184,13 @@ The protocols used between the router and subgraphs are independent from those u
 
 If a client requests a subscription over an unsupported transport, the router returns `406 Not Acceptable`.
 
+`Accept` is matched the way HTTP says: type, subtype and parameter names are case-insensitive, and
+the most specific entry decides, so `multipart/mixed;q=0, */*` doesn't get `multipart/mixed`. When
+nothing in it can be sent, the response is `406` with the `NOT_ACCEPTABLE` error code. A query or
+mutation from a client that only accepts `multipart/mixed` or `text/event-stream` gets a regular
+response as a single part, with the status code it would have as JSON. A client that only accepts
+the Multipart HTTP subscription protocol (`subscriptionSpec`) and sends a query gets a `406`.
+
 ## Deduplication
 
 Subscriptions participate in the same inbound deduplication mechanism as queries. When multiple clients subscribe to the same operation with the same deduplication parameters, the router opens exactly one upstream subgraph connection and fans events out to all connected clients via a broadcast channel.
