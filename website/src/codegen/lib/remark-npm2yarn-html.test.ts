@@ -30,6 +30,43 @@ describe('remarkNpm2YarnHtml', () => {
     ]);
   });
 
+  test('keeps other meta on each converted code node', () => {
+    const tree = {
+      type: 'root',
+      children: [
+        { type: 'code', lang: 'sh', meta: 'npm2yarn title="Install"', value: 'npm install x' },
+      ],
+    };
+
+    remarkNpm2YarnHtml()(tree);
+
+    const codes = tree.children.filter(node => node.type === 'code');
+    expect(codes).toHaveLength(4);
+    expect(codes.map(node => node.meta)).toEqual(Array(4).fill('title="Install"'));
+  });
+
+  test('converts npm2yarn code blocks nested in list items and blockquotes', () => {
+    const fence = { type: 'code', lang: 'sh', meta: 'npm2yarn', value: 'npm install x' };
+    const listItem = { type: 'listItem', children: [{ ...fence }] };
+    const blockquote = { type: 'blockquote', children: [{ ...fence }] };
+    const tree = {
+      type: 'root',
+      children: [{ type: 'list', children: [listItem] }, blockquote],
+    };
+
+    remarkNpm2YarnHtml()(tree);
+
+    for (const parent of [listItem, blockquote]) {
+      const codes = parent.children.filter(node => node.type === 'code');
+      expect(codes.map(node => node.value)).toEqual([
+        'npm install x',
+        'yarn add x',
+        'pnpm add x',
+        'bun add x',
+      ]);
+    }
+  });
+
   test('leaves regular code blocks untouched', () => {
     const tree = {
       type: 'root',
