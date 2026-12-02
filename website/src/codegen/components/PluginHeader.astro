@@ -9,6 +9,7 @@
 import Callout from '../../hive/components/mdx/Callout.astro';
 import PackageManagerTabs from '../../hive/components/mdx/PackageManagerTabs.astro';
 import PackageManagerTab from '../../hive/components/mdx/Tab.astro';
+import '../../hive/components/mdx/tab-group.css';
 import { withBase } from '../lib/base-path';
 import {
   getConfigReferenceMarkdown,
@@ -148,53 +149,12 @@ const bodyHtml = bodyMarkdown ? await renderMarkdown(bodyMarkdown) : undefined;
     cursor: pointer;
   }
 
-  .plugin-api-docs :global(.code-tabs[data-code-tabs-ready]) {
-    margin: 1rem 0;
-    overflow: hidden;
-    border: 1px solid var(--color-fd-border);
-    border-radius: 0.75rem;
-    background: var(--color-fd-card);
-  }
-
   .plugin-api-docs :global(.code-tabs[data-code-tabs-ready] .code-tab-label) {
     display: none;
   }
 
-  .plugin-api-docs :global(.code-tabs-list) {
-    display: flex;
-    overflow-x: auto;
-  }
-
-  .plugin-api-docs :global(.code-tabs-list button) {
-    margin-bottom: -1px;
-    padding: 0.65rem 0.9rem;
-    cursor: pointer;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: transparent;
-    color: var(--color-fd-muted-foreground);
-    font: inherit;
-    font-size: 0.8rem;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-
-  .plugin-api-docs :global(.code-tabs-list button:hover) {
-    color: var(--color-fd-foreground);
-  }
-
-  .plugin-api-docs :global(.code-tabs-list button[aria-selected='true']) {
-    border-bottom-color: var(--color-blue-500);
-    color: var(--color-fd-foreground);
-  }
-
-  .plugin-api-docs :global(.code-tabs-list button:focus-visible) {
-    outline: 2px solid var(--color-blue-500);
-    outline-offset: -3px;
-  }
-
   .plugin-api-docs :global(.code-tabs[data-code-tabs-ready] .code-tab > pre.astro-code) {
-    margin: 0 -1px -1px;
+    margin: 0;
     border: 0;
     border-radius: 0 0 0.75rem 0.75rem;
     background: var(--color-fd-card);
@@ -221,11 +181,13 @@ const bodyHtml = bodyMarkdown ? await renderMarkdown(bodyMarkdown) : undefined;
       return;
     }
     group.dataset.codeTabsReady = 'true';
+    group.classList.add('tab-group');
     const groupId = `code-tabs-${codeTabsGroupCount++}`;
 
     const tablist = document.createElement('div');
-    tablist.className = 'code-tabs-list';
+    tablist.className = 'tab-group-list';
     tablist.setAttribute('role', 'tablist');
+    tablist.setAttribute('aria-label', 'Config value');
 
     const tabs = panels.map((panel, index): HTMLButtonElement => {
       const tab = document.createElement('button');
@@ -236,7 +198,6 @@ const bodyHtml = bodyMarkdown ? await renderMarkdown(bodyMarkdown) : undefined;
       tab.textContent = panel.querySelector(':scope > .code-tab-label')?.textContent ?? '';
       panel.id = `${groupId}-panel-${index}`;
       panel.setAttribute('role', 'tabpanel');
-      panel.tabIndex = 0;
       panel.setAttribute('aria-labelledby', tab.id);
       tablist.append(tab);
       return tab;
@@ -259,6 +220,9 @@ const bodyHtml = bodyMarkdown ? await renderMarkdown(bodyMarkdown) : undefined;
         select({ focus: false, selectedIndex: index });
       });
       tab.addEventListener('keydown', (event): void => {
+        if (event.altKey || event.ctrlKey || event.metaKey) {
+          return;
+        }
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
           return;
         }
