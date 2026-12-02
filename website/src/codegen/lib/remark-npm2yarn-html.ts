@@ -19,14 +19,14 @@ const packageManagers = ['npm', 'yarn', 'pnpm', 'bun'] as const;
  */
 export function remarkNpm2YarnHtml(): (tree: MarkdownNode) => void {
   return (tree): void => {
-    const transformChildren = (parent: MarkdownNode): void => {
+    const transformChildren = ({ parent }: { parent: MarkdownNode }): void => {
       if (!parent.children) {
         return;
       }
 
       parent.children = parent.children.flatMap((node): MarkdownNode[] => {
         if (node.type !== 'code' || !/(?:^|\s)npm2yarn(?:\s|$)/.test(node.meta || '')) {
-          transformChildren(node);
+          transformChildren({ parent: node });
           return [node];
         }
 
@@ -61,6 +61,6 @@ export function remarkNpm2YarnHtml(): (tree: MarkdownNode) => void {
       });
     };
 
-    transformChildren(tree);
+    transformChildren({ parent: tree });
   };
 }
