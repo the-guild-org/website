@@ -57,8 +57,13 @@ Use the notification only as a trigger and always download the **latest** superg
 (`/artifacts/v1/TARGET_ID/supergraph`), instead of the version referenced in the payload. Failed
 deliveries are [retried](/docs/schema-registry/management/projects#delivery-tracking), so
 notifications can arrive late or more than once. Downloading the latest supergraph makes the
-listener idempotent and ensures a delayed notification never overwrites a newer supergraph with an
-older one.
+listener idempotent.
+
+Several syncs can still run at the same time (for example a webhook and a scheduled run), and the
+one that downloaded an older supergraph might write last. To prevent that, use the `Last-Modified`
+header of the CDN response, which holds the time the supergraph was published. Store it next to the
+supergraph and skip the write when your storage already holds a newer one. A conditional write (for
+example `If-Match` on Amazon S3) makes this check safe across several listener instances.
 
 Store the supergraph under a key that ends in `/supergraph`, such as
 `artifacts/v1/TARGET_ID/supergraph`. This keeps the same layout as the Hive CDN, which lets you use
@@ -68,7 +73,7 @@ Here is a minimal listener written in Node.js that stores the supergraph in Amaz
 
 ```ts title="webhook-listener.ts"
 import { createServer } from "node:http";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 const CDN_ENDPOINTS = [
   "https://cdn.graphql-hive.com",
@@ -92,6 +97,8 @@ async function fetchSupergraph() {
         return {
           supergraph: await response.text(),
           versionId: response.headers.get("x-hive-schema-version-id"),
+          // The time the supergraph was published
+          lastModified: response.headers.get("last-modified"),
         };
       }
     } catch {
@@ -102,14 +109,33 @@ async function fetchSupergraph() {
 }
 
 async function syncSupergraph() {
-  const { supergraph, versionId } = await fetchSupergraph();
+  const { supergraph, versionId, lastModified } = await fetchSupergraph();
+  const key = `artifacts/v1/${TARGET_ID}/supergraph`;
+
+  const stored = await s3
+    .send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }))
+    .catch((error) => {
+      if (error.name === "NotFound") return null;
+      throw error;
+    });
+  const storedLastModified = stored?.Metadata?.["hive-last-modified"];
+  if (storedLastModified && Date.parse(storedLastModified) > Date.parse(lastModified)) {
+    // Another sync already stored a newer supergraph.
+    return;
+  }
+
   await s3.send(
     new PutObjectCommand({
       Bucket: BUCKET,
-      Key: `artifacts/v1/${TARGET_ID}/supergraph`,
+      Key: key,
       Body: supergraph,
       ContentType: "text/plain",
-      Metadata: versionId ? { "hive-schema-version-id": versionId } : {},
+      Metadata: {
+        "hive-last-modified": lastModified,
+        ...(versionId ? { "hive-schema-version-id": versionId } : {}),
+      },
+      // Fails if another sync wrote in the meantime. The webhook delivery is then retried.
+      ...(stored ? { IfMatch: stored.ETag } : { IfNoneMatch: "*" }),
     }),
   );
 }
