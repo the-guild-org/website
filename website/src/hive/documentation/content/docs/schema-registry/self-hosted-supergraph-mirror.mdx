@@ -23,7 +23,7 @@ sequenceDiagram;
     participant Listener as Webhook Listener
     participant CDN as Hive CDN
     participant Storage as Your Object Storage
-    participant Router as GraphQL Router
+    participant Router as Federation Router
 
 Hive->>Listener: POST schema changed notification
 Listener->>CDN: GET /artifacts/v1/TARGET_ID/supergraph
@@ -32,7 +32,7 @@ Listener->>Storage: Store supergraph
 Router->>Storage: Poll supergraph
 ```
 
-## 1. Create an HTTP webhook alert
+## Create an HTTP webhook alert
 
 In your project's **Alerts** tab, create an [HTTP Webhook](/docs/schema-registry/management/projects#http-webhook)
 alert channel that points to your webhook listener. Then create a
@@ -48,7 +48,7 @@ Hive sends this notification every time a valid, composable schema is published 
   private.
 </Callout>
 
-## 2. Copy the supergraph to your storage
+## Copy the supergraph to your storage
 
 When the listener receives a notification, it downloads the supergraph from the CDN with a
 [CDN access token](/docs/schema-registry/high-availability-cdn#cdn-access-tokens) and writes it to your storage.
@@ -144,7 +144,7 @@ createServer(async (req, res) => {
 If your project uses [contracts](/docs/schema-registry/contracts), copy each contract's supergraph
 from `/artifacts/v1/TARGET_ID/contracts/CONTRACT_NAME/supergraph` the same way.
 
-## 3. Load the supergraph from your storage
+## Load the supergraph from your storage
 
 There are two ways to point your gateway at your copy.
 
@@ -193,4 +193,3 @@ supergraph:
 
 Other gateways can load the supergraph from your storage as well, either through the same HTTP
 endpoint or with their own file or object storage loaders.
-
