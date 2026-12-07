@@ -1,11 +1,11 @@
 ---
-title: Federation composition is now 6x faster, thanks to a Rust port
+title: "Federation composition in Rust: up to 40x faster with 20x less memory"
 tags: [graphql-hive, graphql, graphql-federation, rust, webassembly, performance, nodejs]
 authors: [kamil, laurin]
 date: 2026-12-07
 description:
   "@theguild/federation-composition now has a Rust port, donated to us by Ran Magen. It produces
-  byte-identical supergraphs, composes more than 6x faster, and ships to npm as a native Node-API addon
+  byte-identical supergraphs, composes up to 40x faster with 20x less memory, and ships to npm as a native Node-API addon
   with a WebAssembly fallback."
 ---
 
@@ -55,7 +55,7 @@ composition builds several intermediate representations on top of it, all of the
 JavaScript objects on the V8 heap.
 
 For example, our test fixture `edge0` has 745 subgraphs and a 31.8 MB supergraph. The
-TypeScript implementation needs about **4 GB of heap and several minutes** to compose it.
+TypeScript implementation needs about **5.3 GB of heap and 4.5 minutes** to compose it.
 
 On top of that, composition is synchronous CPU work. While Node.js composes a large supergraph, the
 event loop is blocked, and the garbage collector has to deal with millions of short-lived objects.
@@ -77,7 +77,6 @@ Faster composition has several practical effects:
   composed.
 - We need fewer composition workers and services deployed to handle the same load, which brings us
   back to cost.
-- Composition becomes cheap enough to run in more places, like an editor or the browser.
 
 ### An MIT federation toolchain fully in Rust
 
@@ -129,6 +128,8 @@ every step, with all measurements, in a
 
 Ran then reached out to us and donated the repository, which now lives at
 [`graphql-hive/federation-composition-rs`](https://github.com/graphql-hive/federation-composition-rs).
+
+
 Since then we have:
 
 - packaged it for npm and wired it into our release and conformance processes,
@@ -141,9 +142,11 @@ Thank you, Ran, for the port and for donating it.
 
 ## A port, not a rewrite
 
-Composition is the core of Hive Console, so nothing could change for our users. The requirement for
-the port: **the Rust implementation must produce the same supergraph SDL byte for byte, and the same
-errors (message, code and order), as the TypeScript.**
+Composition is the core of Hive Console, so nothing should change for our users. The requirement for
+the port:
+
+> **The Rust implementation must produce the same supergraph SDL byte for byte, and the same
+errors (message, codes and order), as the TypeScript implementation.**
 
 To make that achievable and reviewable, the Rust code mirrors the TypeScript file for file and
 function for function: `object-type.ts` became `object_type.rs`, with the same functions in the same
@@ -175,36 +178,64 @@ production.
 
 Here is the TypeScript implementation compared with the Rust port, compiled to WebAssembly, as a
 Node.js native addon built with [napi-rs](https://napi.rs), and as a plain native Rust binary, on
-our three benchmark fixtures: `stars-stuff` (5 subgraphs), `dgs` (11 subgraphs) and `huge-schema`
-(191 subgraphs). Each run composes the subgraphs from their SDL and returns the supergraph SDL.
+four fixtures: `stars-stuff` (5 subgraphs), `dgs` (11 subgraphs), `huge-schema` (191 subgraphs) and
+our stress test `edge0` (745 subgraphs). Each run composes the subgraphs from their SDL and returns
+the supergraph SDL.
 
-|                         | TypeScript | WebAssembly |  napi-rs | Native Rust |
-| ----------------------- | ---------: | ----------: | -------: | ----------: |
-| `stars-stuff`           |    2.57 ms |     0.83 ms |  0.37 ms |     0.35 ms |
-| `dgs`                   |   74.63 ms |    23.01 ms | 13.19 ms |    11.81 ms |
-| `huge-schema`           |  434.87 ms |   119.04 ms | 74.67 ms |    67.66 ms |
-| Sum of all fixtures     |  512.07 ms |   142.88 ms | 88.23 ms |    79.82 ms |
-| Speedup over TypeScript |         1x |        3.6x |     5.8x |        6.4x |
+### Composition time
+
+|               | TypeScript | WebAssembly |  napi-rs | Native Rust | Speedup (napi-rs) |
+| ------------- | ---------: | ----------: | -------: | ----------: | ----------------: |
+| `stars-stuff` |    2.57 ms |     0.83 ms |  0.37 ms |     0.35 ms |              6.9x |
+| `dgs`         |   74.63 ms |    23.01 ms | 13.19 ms |    11.81 ms |              5.7x |
+| `huge-schema` |  434.87 ms |   119.04 ms | 74.67 ms |    67.66 ms |              5.8x |
+| `edge0`       |    272.5 s |     12.03 s |   6.66 s |      6.46 s |               41x |
 
 All numbers were measured on a MacBook Pro with an Apple M1 Pro (8 cores, 32 GB of memory) and
 Node.js 26.13.1.
 
 Observations:
 
-- **Native Rust is more than 6x faster** than TypeScript, from the smallest fixture to the 191
-  subgraphs of `huge-schema`.
-- **The Node.js addon is about 10% slower than native Rust.** This is the variant Hive Console and
-  other Node.js services use.
-- **WebAssembly is 3.6x faster** than TypeScript, and runs everywhere, including the browser.
-- **Big schemas gain as much as small ones.** `huge-schema` composes in 75 ms through the addon,
-  instead of 435 ms.
+- **Native Rust is more than 6x faster** than TypeScript on the three regular fixtures, from 5 to
+  191 subgraphs.
+- **`edge0` goes from 4.5 minutes to under 7 seconds.** At this size, the TypeScript implementation
+  spends much of its time managing a heap of several gigabytes, which the Rust implementation
+  avoids (see [memory usage](#memory-usage) below).
+- **The Node.js addon is 3–12% slower than native Rust.** This is the variant Hive Console and other
+  Node.js services use.
+- **WebAssembly is 3–4x faster** than TypeScript on the regular fixtures and 22x faster on `edge0`,
+  and runs everywhere, including the browser.
 
-### Optimizations
+### Peak memory
+
+|               | TypeScript | Native Rust | WebAssembly |  napi-rs |
+| ------------- | ---------: | ----------: | ----------: | -------: |
+| `stars-stuff` |     7.0 MB |      0.1 MB |      2.2 MB |   2.1 MB |
+| `dgs`         |    64.4 MB |      2.7 MB |      4.2 MB |   7.9 MB |
+| `huge-schema` |   251.8 MB |     11.6 MB |     12.5 MB |  22.9 MB |
+| `edge0`       |   5,275 MB |      226 MB |      277 MB |   408 MB |
+
+Each runtime manages memory differently, so each column measures what is meaningful for it:
+
+- **TypeScript:** the peak V8 heap during parsing, composition and printing, minus the heap after
+  loading graphql-js, the library and the SDL files. It includes garbage that has not been collected
+  yet, so it is the heap TypeScript actually needs, not the live data at any moment. For the small
+  fixtures it is approximate.
+- **Native Rust:** the peak heap. Rust frees memory as soon as it is no longer used.
+- **WebAssembly:** the size of the linear memory.
+- **napi-rs:** the increase of the process's resident memory (RSS) during the composition.
+
+On `edge0`, TypeScript needs 23x the heap of native Rust and 13x the memory of the Node.js addon.
+Measured as the peak RSS of the whole process, TypeScript peaks at 5,675 MB for `edge0`.
+
+## Optimizations
+
+### First optimization pass
 
 The first version of the port was a direct translation and slower. In the measurements of the
 research journal, native Rust was 3.8x faster than TypeScript on typical compositions, but only 1.7x
-faster on `huge-schema`. The WebAssembly build was not faster than TypeScript at all on
-the large schemas.
+faster on `huge-schema`. The WebAssembly build was not faster than TypeScript at all on the large
+schemas.
 
 Profiling the native build on `huge-schema` showed why: **more than half of the time went into
 allocating, freeing and copying memory**, and a further part into string comparisons and hashing.
@@ -226,6 +257,51 @@ not allowed to change, and every change was checked against the full corpus. The
 
 In the same measurements, this took typical compositions from 3.8x to 9.8x faster, and
 `huge-schema` from 1.7x to 4.2x.
+
+### Memory usage
+
+After the donation, we focused on memory. Our stress test is `edge0`: 745 subgraphs and 29 MB of
+SDL. The first Rust version composed it in 13.6 seconds with a heap peak of 1.55 GB. The rule for
+this work was: no caches. Nothing was allowed to get faster by keeping more data around. Instead,
+the goal was to change the shape of the data so there is less of it, and to read it once. Every
+step had to keep the output identical across the full corpus.
+
+**Satisfiability as arenas and ids.** The satisfiability check is the most expensive part of
+composition. In TypeScript, it is a graph of objects that point at each other and are compared by
+identity. In Rust, nodes and edges live in flat arrays, and a node or edge is a `u32` index into
+them. Comparing two edges is an integer comparison. An edge went from 176 bytes to 12: it holds a
+head, a tail and a packed id of its move. Moves live in per-graph tables, and the moves of fields
+are shared between the copies of an edge on every implementation of an interface. Nodes went from
+168 to 96 bytes.
+
+**One pointer per name.** A large federated graph repeats the same names over and over: `id`,
+`User`, `String`, and each subgraph name thousands of times. Every name is interned while a
+composition runs, so equal names share one allocation across the parsed documents, the subgraph
+states, the supergraph state and the output. The same idea applies to rarely used data: the rare
+properties of a field (`@override`, `@provides`, `@requires`, tags, cost, policies, deprecation)
+live in one box that is only allocated when one of them is set, and sets of names and lists of
+directives are a single pointer that is allocated on first use.
+
+**Nothing lives longer than it has to.** The pipeline used to hold every parsed subgraph document,
+every subgraph state and the full supergraph document at the same time. Now each subgraph is
+parsed, validated, merged into the supergraph state and released before the next one, and the
+supergraph SDL is printed definition by definition while the state produces it. To keep the order
+of errors identical to the TypeScript, this runs in two passes over the subgraphs: syntax errors in
+input order, then validation errors in graph order.
+
+**Printing into one buffer.** Both printers append into one shared buffer instead of building a
+string per node and copying it into its parent. Printing the `edge0` supergraph went from about
+300 ms and 6.7 million allocations to about 60 ms and 11,500 allocations.
+
+**Returning memory.** Two changes concern memory outside of composition itself. With mimalloc v2
+and a purge delay of zero, freed pages are returned to the operating system right away, so the peak
+memory of the process follows the peak of the heap. And WebAssembly memory now grows by at least a
+quarter of its current size, instead of one 64 KiB page at a time. Growing page by page triggered a
+full V8 garbage collection every few `memory.grow` calls, and most of the composition time was
+spent in garbage collection.
+
+Together, these changes took the heap peak for `edge0` from 1.55 GB to 226 MB, and the composition
+time from 13.6 seconds to 6.5 seconds. Less data also means fewer cache misses.
 
 ## Using it from JavaScript
 
