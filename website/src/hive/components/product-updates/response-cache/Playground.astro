@@ -9,7 +9,44 @@
   <div class="rcp not-prose">
     <div class="rcp-layout">
       <div class="rcp-side">
-        <pre class="rcp-query"></pre>
+        <div class="rcp-editor">
+          <pre class="rcp-query"></pre>
+          <div class="rcp-actions">
+            <button
+              type="button"
+              class="rcp-button rcp-wait"
+              title="Skip ahead 15 seconds, to watch entries expire"
+              aria-label="Skip ahead 15 seconds"
+            >
+              +15s
+            </button>
+            <button
+              type="button"
+              class="rcp-button rcp-icon rcp-primary rcp-send"
+              title="Send the query"
+              aria-label="Send the query"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M5 3.5v9l7.5-4.5z" fill="currentColor"></path>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="rcp-button rcp-icon rcp-reset"
+              title="Start over with an empty cache"
+              aria-label="Start over with an empty cache"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d="M4.5 4.5l7 7m0-7l-7 7"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                ></path>
+              </svg>
+            </button>
+          </div>
+        </div>
         <div class="rcp-controls">
           <div class="rcp-control">
             <span class="rcp-label">Auth</span>
@@ -27,7 +64,7 @@
           </div>
           <div class="rcp-control">
             <span class="rcp-label">
-              <code>first</code>
+              <code>$first</code>
             </span>
             <div class="rcp-segmented" data-group="first">
               <button type="button" data-value="3" aria-pressed="true">
@@ -40,14 +77,14 @@
           </div>
           <div class="rcp-control">
             <span class="rcp-label">
-              <code>me</code>
+              <code>$me</code>
             </span>
             <div class="rcp-segmented" data-group="me">
               <button type="button" data-value="" aria-pressed="true">
-                off
+                false
               </button>
               <button type="button" data-value="on">
-                on
+                true
               </button>
             </div>
           </div>
@@ -70,17 +107,6 @@
               </button>
             </div>
           </div>
-        </div>
-        <div class="rcp-actions">
-          <button type="button" class="rcp-button rcp-primary rcp-send">
-            Send query
-          </button>
-          <button type="button" class="rcp-button rcp-wait">
-            Wait 15s
-          </button>
-          <button type="button" class="rcp-button rcp-ghost rcp-reset">
-            Reset
-          </button>
         </div>
         <div class="rcp-heading">Invalidate</div>
         <div class="rcp-invalidations"></div>
@@ -141,7 +167,7 @@
     margin: 1.5rem 0;
     overflow: hidden;
     border: 1px solid var(--rcp-border);
-    border-radius: 1rem;
+    border-radius: 0.75rem;
     background: var(--rcp-bg);
     color: var(--rcp-text);
     font-size: 0.8125rem;
@@ -183,9 +209,7 @@
     margin: 0;
     padding: 0.625rem 0.75rem;
     overflow-x: auto;
-    border: 1px solid var(--rcp-border);
-    border-radius: 0.5rem;
-    background: var(--rcp-code);
+    background: transparent;
     color: var(--rcp-text);
     font-family: var(--rcp-mono);
     font-size: 0.6875rem;
@@ -196,8 +220,8 @@
     color: var(--rcp-faint);
   }
 
-  .rcp-query :global(.rcp-added) {
-    color: var(--rcp-hit-text);
+  .rcp-query :global(.rcp-skipped) {
+    opacity: 0.4;
   }
 
   .rcp-controls {
@@ -227,13 +251,13 @@
     gap: 0.125rem;
     padding: 0.125rem;
     border: 1px solid var(--rcp-border);
-    border-radius: 999px;
+    border-radius: 0.5rem;
     background: var(--rcp-bg);
   }
 
   .rcp-segmented button {
     padding: 0.125rem 0.5rem;
-    border-radius: 999px;
+    border-radius: 0.25rem;
     color: var(--rcp-muted);
     font-size: 0.75rem;
     transition:
@@ -252,16 +276,62 @@
     font-weight: 500;
   }
 
+  /* the query box doubles as the place to run it: its buttons float as one group, bottom right */
+  .rcp-editor {
+    --rcp-editor-radius: 0.5rem;
+    position: relative;
+    border: 1px solid var(--rcp-border);
+    border-radius: var(--rcp-editor-radius);
+    background: var(--rcp-code);
+  }
+
   .rcp-actions {
+    /* sits on the box's own border, so its outer corner is the box's corner */
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
     display: flex;
-    gap: 0.5rem;
-    margin-top: 0;
+    align-items: center;
+    gap: 0.125rem;
+    padding: 0.1875rem;
+    border: 1px solid var(--rcp-border);
+    border-radius: var(--rcp-editor-radius) 0;
+    background: var(--rcp-bg);
+  }
+
+  .rcp-actions .rcp-button {
+    border-color: transparent;
+    border-radius: 0.25rem;
+    background: transparent;
+  }
+
+  .rcp-actions .rcp-wait {
+    padding: 0.1875rem 0.625rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rcp-actions .rcp-icon {
+    display: grid;
+    place-items: center;
+    width: 1.625rem;
+    height: 1.625rem;
+    padding: 0;
+  }
+
+  .rcp-actions .rcp-icon svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+
+  .rcp-actions .rcp-reset {
+    color: var(--rcp-muted);
   }
 
   .rcp :global(.rcp-button) {
+    white-space: nowrap;
     padding: 0.3125rem 0.75rem;
     border: 1px solid var(--rcp-border);
-    border-radius: 999px;
+    border-radius: 0.5rem;
     background: var(--rcp-bg);
     color: var(--rcp-text);
     font-size: 0.75rem;
@@ -281,24 +351,14 @@
   }
 
   .rcp-primary {
-    border-color: var(--color-primary, #e1ff00) !important;
+    border-color: rgb(0 52 44 / 0.2) !important;
     background: var(--color-primary, #e1ff00) !important;
     color: var(--color-green-1000, #00342c) !important;
+    box-shadow: 0 1px 2px rgb(0 52 44 / 0.15);
   }
 
   .rcp-primary:hover {
     filter: brightness(0.95);
-  }
-
-  .rcp-ghost {
-    margin-left: auto;
-    border-color: transparent !important;
-    background: transparent !important;
-    color: var(--rcp-muted) !important;
-  }
-
-  .rcp-ghost:hover {
-    color: var(--rcp-text) !important;
   }
 
   .rcp-panel {
@@ -409,7 +469,7 @@
     align-items: center;
     padding: 0.0625rem 0.5rem;
     border: 1px solid;
-    border-radius: 999px;
+    border-radius: 0.25rem;
     font-size: 0.6875rem;
     font-weight: 600;
     letter-spacing: 0.04em;
@@ -452,7 +512,7 @@
     width: 1.5rem;
     height: 1.5rem;
     border: 1px solid;
-    border-radius: 0.375rem;
+    border-radius: 0.25rem;
     font-size: 0.75rem;
     font-weight: 600;
   }
@@ -636,7 +696,7 @@
 
   @container (min-width: 720px) {
     .rcp-layout {
-      grid-template-columns: 20rem minmax(0, 1fr);
+      grid-template-columns: 21rem minmax(0, 1fr);
     }
 
     .rcp-side {
@@ -711,16 +771,17 @@
 
     function renderQuery() {
       const comment = (text: string) => `<span class="rcp-comment"># ${text}</span>`;
+      // dimmed while $me is false, since @include leaves it out of the operation
+      const me = [`  me @include(if: $me) { ${comment('accounts')}`, '    name', '  }'].join('\n');
       const lines = [
-        'query {',
-        `  topProducts(first: ${state.first}) { ${comment('products')}`,
+        'query ($first: Int!, $me: Boolean!) {',
+        `<span class="${state.me ? '' : 'rcp-skipped'}">${me}</span>`,
+        `  topProducts(first: $first) { ${comment('products')}`,
         '    name',
         `    reviews { rating } ${comment('reviews')}`,
         '  }',
+        '}',
       ];
-      if (state.me)
-        lines.push(`<span class="rcp-added">  me { name }</span> ${comment('accounts')}`);
-      lines.push('}');
       $('.rcp-query').innerHTML = lines.join('\n');
     }
 
