@@ -20,6 +20,22 @@ import {
 
 {/* TODO: resolve or remove every TODO comment before publishing. */}
 
+## TL;DR
+
+- Our federation composition library now has a Rust port, donated by
+  [Ran Magen](https://github.com/Enrico2):
+  **[`graphql-hive/federation-composition-rs`](https://github.com/graphql-hive/federation-composition-rs)**,
+  MIT licensed.
+- It produces the **same supergraph SDL, byte for byte, and the same errors** as the TypeScript
+  library. All 1,553 real-world graph versions we replayed from Hive Cloud match.
+- It composes **up to 40x faster with 20x less memory** on our benchmarks, and a median **7.4x
+  faster** on real-world graphs.
+- Use it [from JavaScript](#using-it-from-javascript) as
+  `@graphql-hive/federation-composition` on npm (native Node.js addon with a WebAssembly fallback),
+  or [from Rust](#using-it-from-rust) as the `federation-composition` crate.
+- Together with [Hive Router](/router), it completes a federation toolchain that is fully in Rust
+  and fully MIT licensed.
+
 Hive Console composes the supergraph on every schema check and every schema publish. In the last 30
 days, Hive Cloud ran **1,543,272 schema compositions**, more than 51,000 a day. We expect that number to keep growing, with more
 companies adopting GraphQL federation and coding agents running schema checks far more often than
@@ -59,7 +75,9 @@ Composition in JavaScript is also memory-hungry. Every subgraph is parsed into a
 composition builds several intermediate representations on top of it, all of them as small
 JavaScript objects on the V8 heap.
 
-For example, our test fixture `edge0` has 745 subgraphs and a 31.8 MB supergraph. The
+For example, `edge0` from
+[`big-federated-graphs`](https://github.com/fotoetienne/big-federated-graphs) is the federated graph
+of one of the big Fortune 500 companies. It has 745 subgraphs and a 31.8 MB supergraph. The
 TypeScript implementation needs about **5.3 GB of heap and 4.5 minutes** to compose it.
 
 On top of that, composition is synchronous CPU work. While Node.js composes a large supergraph, the
@@ -188,8 +206,9 @@ production.
 Here is the TypeScript implementation compared with the Rust port, compiled to WebAssembly, as a
 Node.js native addon built with [napi-rs](https://napi.rs), and as a plain native Rust binary, on
 four fixtures: `stars-stuff` (5 subgraphs), `dgs` (11 subgraphs), `huge-schema` (191 subgraphs) and
-our stress test `edge0` (745 subgraphs). Each run composes the subgraphs from their SDL and returns
-the supergraph SDL.
+our stress test `edge0` (745 subgraphs, from
+[`big-federated-graphs`](https://github.com/fotoetienne/big-federated-graphs)). Each run composes
+the subgraphs from their SDL and returns the supergraph SDL.
 
 ### Composition time
 

@@ -1,6 +1,7 @@
 /**
  * Benchmark fixtures from the "Composition time" table of the post: TypeScript vs the Rust port as a
  * Node-API addon (napi-rs), measured on an Apple M1 Pro with Node.js 26.13.1.
+ * edge0 is from https://github.com/fotoetienne/big-federated-graphs.
  */
 export const fixtures = [
   { name: 'stars-stuff', subgraphs: 5, tsMs: 2.57, rustMs: 0.37 },
