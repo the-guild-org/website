@@ -40,7 +40,12 @@ const points = versions.map(([ts, rust, subgraphs]) => ({
   bucket: bucketIndex(subgraphs),
 }));
 
-const fixturePoints = fixtures.map(f => ({ ...f, cx: round(sx(f.tsMs)), cy: round(sy(f.rustMs)) }));
+const fixturePoints = fixtures.map(f => ({
+  ...f,
+  cx: round(sx(f.tsMs)),
+  cy: round(sy(f.rustMs)),
+  bucket: bucketIndex(f.subgraphs),
+}));
 ---
 
 <figure
@@ -117,6 +122,9 @@ const fixturePoints = fixtures.map(f => ({ ...f, cx: round(sx(f.tsMs)), cy: roun
         </text>
       </>
     ))}
+    {/* Versions outside the highlighted bucket move here: the group is faded as a whole, so
+        stacks of near-identical versions do not add up to an opaque dot. */}
+    <g class="points-dim"></g>
     <g class="points">
       {points.map(p => (
         <circle cx={p.cx} cy={p.cy} r="3.5" data-b={p.bucket} />
@@ -125,8 +133,8 @@ const fixturePoints = fixtures.map(f => ({ ...f, cx: round(sx(f.tsMs)), cy: roun
     <g class="fixtures">
       {fixturePoints.map(f => (
         <>
-          <circle cx={f.cx} cy={f.cy} r="5.5" />
-          <text x={f.cx - 9} y={f.cy + 4} text-anchor="end">
+          <circle cx={f.cx} cy={f.cy} r="5.5" data-b={f.bucket} />
+          <text x={f.cx - 9} y={f.cy + 4} text-anchor="end" data-b={f.bucket}>
             {f.name}
           </text>
         </>
@@ -150,25 +158,40 @@ const fixturePoints = fixtures.map(f => ({ ...f, cx: round(sx(f.tsMs)), cy: roun
     opacity: 0.6;
   }
 
-  .replay-scatter .points circle {
+  .replay-scatter .points circle,
+  .replay-scatter .points-dim circle {
     fill: var(--replay-rust);
     fill-opacity: 0.5;
     stroke: var(--color-fd-card);
     stroke-width: 1;
-    transition: fill-opacity 150ms;
   }
 
   .replay-scatter[data-active] .points circle {
-    fill-opacity: 0.08;
+    fill-opacity: 0.75;
   }
 
-  .replay-scatter[data-active='0'] .points circle[data-b='0'],
-  .replay-scatter[data-active='1'] .points circle[data-b='1'],
-  .replay-scatter[data-active='2'] .points circle[data-b='2'],
-  .replay-scatter[data-active='3'] .points circle[data-b='3'],
-  .replay-scatter[data-active='4'] .points circle[data-b='4'],
-  .replay-scatter[data-active='5'] .points circle[data-b='5'] {
-    fill-opacity: 0.75;
+  .replay-scatter .points-dim {
+    opacity: 0.12;
+    pointer-events: none;
+  }
+
+  .replay-scatter .fixtures > * {
+    transition: opacity 150ms;
+  }
+
+  .replay-scatter[data-active] .fixtures > * {
+    opacity: 0.15;
+    pointer-events: none;
+  }
+
+  .replay-scatter[data-active='0'] .fixtures > [data-b='0'],
+  .replay-scatter[data-active='1'] .fixtures > [data-b='1'],
+  .replay-scatter[data-active='2'] .fixtures > [data-b='2'],
+  .replay-scatter[data-active='3'] .fixtures > [data-b='3'],
+  .replay-scatter[data-active='4'] .fixtures > [data-b='4'],
+  .replay-scatter[data-active='5'] .fixtures > [data-b='5'] {
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .replay-scatter .fixtures circle {
@@ -237,14 +260,20 @@ const fixturePoints = fixtures.map(f => ({ ...f, cx: round(sx(f.tsMs)), cy: roun
       JSON.parse(figure.dataset.fixtures ?? '[]');
     const svg = figure.querySelector('svg');
     const focus = figure.querySelector<SVGCircleElement>('circle.focus');
+    const pointsGroup = figure.querySelector<SVGGElement>('g.points');
+    const dimGroup = figure.querySelector<SVGGElement>('g.points-dim');
     const circles = [...figure.querySelectorAll<SVGCircleElement>('.points circle')];
     if (!svg || !focus) return;
     const fixtureCircles = [...figure.querySelectorAll<SVGCircleElement>('.fixtures circle')];
-    // Fixtures (bucket -1) stay visible and hoverable whatever bucket is highlighted.
-    const coords = [
-      ...circles.map(c => [c.cx.baseVal.value, c.cy.baseVal.value, Number(c.dataset.b)] as const),
-      ...fixtureCircles.map(c => [c.cx.baseVal.value, c.cy.baseVal.value, -1] as const),
-    ];
+    // Versions first, then fixtures; both follow the bucket filter.
+    const coords = [...circles, ...fixtureCircles].map(
+      c => [c.cx.baseVal.value, c.cy.baseVal.value, c.dataset.b] as const,
+    );
+
+    const clear = () => {
+      focus.setAttribute('display', 'none');
+      hideTooltip(figure);
+    };
 
     // Bucket filter
     const buttons = [...figure.querySelectorAll<HTMLButtonElement>('[data-bucket]')];
@@ -254,14 +283,16 @@ const fixturePoints = fixtures.map(f => ({ ...f, cx: round(sx(f.tsMs)), cy: roun
         if (bucket === 'all') delete figure.dataset.active;
         else figure.dataset.active = bucket;
         for (const b of buttons) b.setAttribute('aria-pressed', String(b === button));
+        // Highlighted versions stay in `.points` (painted above), the rest move to the faded
+        // `.points-dim` group. "All" restores the original order. `coords` keeps its indices.
+        const isActive = (c: SVGCircleElement) => bucket === 'all' || c.dataset.b === bucket;
+        dimGroup?.append(...circles.filter(c => !isActive(c)));
+        pointsGroup?.append(...circles.filter(isActive));
+        clear();
       });
     }
 
     // Nearest-point tooltip
-    const clear = () => {
-      focus.setAttribute('display', 'none');
-      hideTooltip(figure);
-    };
     svg.addEventListener('pointermove', event => {
       const ctm = svg.getScreenCTM();
       if (!ctm) return;
@@ -270,7 +301,7 @@ const fixturePoints = fixtures.map(f => ({ ...f, cx: round(sx(f.tsMs)), cy: roun
       let best = -1;
       let bestDist = 20 * 20;
       coords.forEach(([x, y, b], i) => {
-        if (b !== -1 && active !== undefined && String(b) !== active) return;
+        if (active !== undefined && b !== active) return;
         const d = (x! - pt.x) ** 2 + (y! - pt.y) ** 2;
         if (d < bestDist) {
           bestDist = d;
