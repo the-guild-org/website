@@ -56,6 +56,12 @@ const fixturePoints = fixtures.map(f => ({
   <figcaption class="replay-chart-title">
     Every graph version: TypeScript time vs Rust time
   </figcaption>
+  <button type="button" class="replay-expand" aria-expanded="false" aria-label="Show fullscreen">
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path class="open" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"></path>
+      <path class="close" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"></path>
+    </svg>
+  </button>
   <div class="replay-chart-legend">
     <span>
       <i class="dot rust"></i>Production graph version
@@ -159,7 +165,7 @@ const fixturePoints = fixtures.map(f => ({
   }
 
   /* 5× and 10× get their own colors (distinct from the Rust/TypeScript dots) so the bands are
-     easy to tell apart. */
+       easy to tell apart. */
   .replay-scatter line.guide-5,
   .replay-scatter line.guide-10 {
     stroke-width: 1.5;
@@ -248,6 +254,84 @@ const fixturePoints = fixtures.map(f => ({
     background: var(--replay-rust);
   }
 
+  /* Fullscreen: the figure moves into a modal <dialog>, which renders in the browser's top layer,
+       above the page layout. Works on phones too, where the Fullscreen API is not available for
+       elements. */
+  .replay-scatter .replay-chart-title {
+    padding-right: 2.5rem;
+  }
+
+  .replay-expand {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    cursor: pointer;
+    border: 1px solid var(--color-fd-border);
+    border-radius: 0.5rem;
+    background: var(--color-fd-card);
+    color: var(--replay-text);
+  }
+
+  .replay-expand:hover {
+    color: var(--color-fd-foreground);
+  }
+
+  .replay-expand svg {
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .replay-expand .close,
+  .replay-scatter[data-expanded] .replay-expand .open {
+    display: none;
+  }
+
+  .replay-scatter[data-expanded] .replay-expand .close {
+    display: inline;
+  }
+
+  :global(.replay-scatter-dialog) {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    background: var(--color-fd-card);
+  }
+
+  :global(.replay-scatter-dialog)::backdrop {
+    background: var(--color-fd-card);
+  }
+
+  .replay-scatter[data-expanded] {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding: 1.25rem 1.5rem 1rem;
+    overflow: auto;
+  }
+
+  /* The plot takes the remaining height and keeps its aspect ratio. */
+  .replay-scatter[data-expanded] > svg {
+    flex: 1 1 0;
+    min-height: 16rem;
+    margin: 0.5rem 0;
+  }
+
   .replay-scatter .focus {
     fill: none;
     stroke: var(--color-fd-foreground);
@@ -293,7 +377,7 @@ const fixturePoints = fixtures.map(f => ({
     const versions: [number, number, number][] = JSON.parse(figure.dataset.versions ?? '[]');
     const fixtures: { name: string; subgraphs: number; tsMs: number; rustMs: number }[] =
       JSON.parse(figure.dataset.fixtures ?? '[]');
-    const svg = figure.querySelector('svg');
+    const svg = figure.querySelector<SVGSVGElement>(':scope > svg');
     const focus = figure.querySelector<SVGCircleElement>('circle.focus');
     const pointsGroup = figure.querySelector<SVGGElement>('g.points');
     const dimGroup = figure.querySelector<SVGGElement>('g.points-dim');
@@ -309,6 +393,42 @@ const fixturePoints = fixtures.map(f => ({
       focus.setAttribute('display', 'none');
       hideTooltip(figure);
     };
+
+    // Fullscreen: move the figure into a modal dialog and back. A placeholder keeps its spot in
+    // the article. Escape closes the dialog natively.
+    const expand = figure.querySelector<HTMLButtonElement>('.replay-expand');
+    const dialog = document.createElement('dialog');
+    dialog.className = 'replay-scatter-dialog';
+    dialog.setAttribute(
+      'aria-label',
+      figure.querySelector('figcaption')?.textContent?.trim() ?? '',
+    );
+    const placeholder = document.createComment('replay-scatter');
+    const setButton = (on: boolean) => {
+      expand?.setAttribute('aria-expanded', String(on));
+      expand?.setAttribute('aria-label', on ? 'Exit fullscreen' : 'Show fullscreen');
+    };
+    const open = () => {
+      figure.replaceWith(placeholder);
+      dialog.append(figure);
+      document.body.append(dialog);
+      figure.dataset.expanded = '';
+      document.documentElement.style.overflow = 'hidden';
+      setButton(true);
+      clear();
+      dialog.showModal();
+      expand?.focus();
+    };
+    dialog.addEventListener('close', () => {
+      placeholder.replaceWith(figure);
+      dialog.remove();
+      delete figure.dataset.expanded;
+      document.documentElement.style.overflow = '';
+      setButton(false);
+      clear();
+      expand?.focus();
+    });
+    expand?.addEventListener('click', () => (dialog.open ? dialog.close() : open()));
 
     // Bucket filter
     const buttons = [...figure.querySelectorAll<HTMLButtonElement>('[data-bucket]')];

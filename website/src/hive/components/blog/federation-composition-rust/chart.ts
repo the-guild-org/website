@@ -74,7 +74,8 @@ export function showTooltip(container: HTMLElement, event: PointerEvent, html: s
   const left = Math.max(0, Math.min(x + 14, box.width - tip.offsetWidth));
   const top = y + 14 + tip.offsetHeight > box.height ? y - tip.offsetHeight - 10 : y + 14;
   tip.style.left = `${left}px`;
-  tip.style.top = `${Math.max(0, top)}px`;
+  // `scrollTop` is non-zero when the container itself scrolls (the fullscreen chart on small screens).
+  tip.style.top = `${Math.max(0, top) + container.scrollTop}px`;
 }
 
 export function hideTooltip(container: HTMLElement) {
