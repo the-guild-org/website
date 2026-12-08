@@ -1287,6 +1287,123 @@ These labels are shared by cache lookup counters and duration histograms.
   />
 </div>
 
+### Response cache
+
+[Response cache](/docs/router/guides/response-caching) metrics show how often fetches are served
+from the cache, why responses aren't stored, and the health of the store.
+
+<MetricsSection
+  labels={[
+    {
+      meaning: "Subgraph the fetch went to",
+      name: "subgraph.name",
+      typicalValues: ["products", "reviews"],
+    },
+    {
+      meaning: "Kind of fetch",
+      name: "response_cache.fetch_kind",
+      typicalValues: ["root", "entity"],
+    },
+    {
+      meaning: "Store operation",
+      name: "response_cache.operation",
+      typicalValues: ["read", "write"],
+    },
+    {
+      meaning: "Outcome",
+      name: "result",
+      notes:
+        "Lookups: hit, miss, bypass. Entries: stored, too_large, too_old, failed, unmatched_tags. Invalidation: removed, invalid, unauthorized, failed",
+      typicalValues: ["hit", "miss", "stored", "removed"],
+    },
+    {
+      meaning: "Kind of invalidation",
+      name: "response_cache.invalidation_kind",
+      typicalValues: ["subgraph", "type", "cache_tag", "entity", "scope"],
+    },
+  ]}
+  metrics={[
+    {
+      description:
+        "Cache lookups, one per root fetch or entity: hit, miss, or bypass when the client sent no-cache.",
+      labels: ["subgraph.name", "response_cache.fetch_kind", "result"],
+      name: "hive.router.response_cache.lookups_total",
+      type: "Counter",
+      unit: "{entry}",
+    },
+    {
+      description:
+        "Entries the router tried to store, by result: stored, or why not.",
+      labels: ["subgraph.name", "result"],
+      name: "hive.router.response_cache.entries_total",
+      type: "Counter",
+      unit: "{entry}",
+    },
+    {
+      description: "Store reads and writes that failed or timed out.",
+      labels: ["subgraph.name", "response_cache.operation"],
+      name: "hive.router.response_cache.store_failures_total",
+      type: "Counter",
+      unit: "{failure}",
+    },
+    {
+      description:
+        "Duration of store reads and writes, failed ones included. A read is one batch of keys, a write one batch of entries.",
+      labels: ["subgraph.name", "response_cache.operation"],
+      name: "hive.router.response_cache.store.duration",
+      type: "Histogram",
+      unit: "Seconds",
+    },
+    {
+      description:
+        "1 while the Redis store is paused after failures in a row, 0 otherwise.",
+      name: "hive.router.response_cache.paused",
+      type: "Gauge",
+    },
+    {
+      description:
+        "Bytes the memory store holds, by the same weights max_size is enforced with.",
+      name: "hive.router.response_cache.memory.size",
+      type: "Gauge",
+      unit: "Bytes",
+    },
+    {
+      description:
+        "Live entries the memory store dropped to stay under max_size.",
+      name: "hive.router.response_cache.memory.evictions_total",
+      type: "Counter",
+      unit: "{entry}",
+    },
+    {
+      description:
+        "Labels left out of the CDN cache tag header, because the CDN would reject them or the header was full.",
+      name: "hive.router.response_cache.cdn_dropped_labels_total",
+      type: "Counter",
+      unit: "{label}",
+    },
+    {
+      description: "Duration of requests to the invalidation endpoint, by result.",
+      labels: ["result"],
+      name: "hive.router.response_cache.invalidation.duration",
+      type: "Histogram",
+      unit: "Seconds",
+    },
+    {
+      description: "Tags the invalidation endpoint removed entries by, by kind.",
+      labels: ["response_cache.invalidation_kind"],
+      name: "hive.router.response_cache.invalidation.tags_total",
+      type: "Counter",
+      unit: "{tag}",
+    },
+    {
+      description: "Entries the invalidation endpoint removed.",
+      name: "hive.router.response_cache.invalidation.removed_entries_total",
+      type: "Counter",
+      unit: "{entry}",
+    },
+  ]}
+/>
+
 ## What to monitor in production
 
 The examples below show which signals to monitor in production and how to break them down so you can
@@ -1336,6 +1453,12 @@ Use the cache metrics to evaluate cache hit ratio, miss cost, and pressure over 
 
 For request and duration metrics, split by `result` (`hit` and `miss`) so you can track hit ratio
 and miss latency per cache kind.
+
+### Monitor the response cache
+
+Track the hit rate per subgraph from `hive.router.response_cache.lookups_total`, split by `result`.
+`hive.router.response_cache.entries_total` says why responses aren't stored. Alert on
+`hive.router.response_cache.paused` being `1`: the cache is off until Redis answers again.
 
 ### Monitor GraphQL errors over time
 

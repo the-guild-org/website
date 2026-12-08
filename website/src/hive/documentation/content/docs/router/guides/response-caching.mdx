@@ -1,0 +1,714 @@
+---
+title: 'Response Caching'
+description:
+  Cache subgraph responses in Hive Router, in memory or in Redis, per root fetch and per entity,
+  with invalidation by subgraph, type, entity or cache tag, and headers for a CDN.
+---
+
+import { Callout } from '@hive/design-system/hive-components/callout'
+
+Response caching stores what subgraphs return, so the next request that needs the same data skips
+the subgraph.
+
+The router caches each **subgraph fetch** on its own, not the whole response the client gets. So one
+request can get some data from the cache and the rest from subgraphs. To cache whole responses, put
+a CDN in front of the router. The router sends the headers a CDN needs (see
+[CDN caching](#cdn-caching)).
+
+## Enable response caching
+
+Response caching is off by default. Turn it on with
+[`response_cache.enabled`](/docs/router/configuration/response_cache):
+
+```yaml title="router.config.yaml"
+response_cache:
+  enabled: true
+  subgraphs:
+    all:
+      fallback_ttl: 60s
+    accounts:
+      enabled: false
+```
+
+Settings under `all` apply to every subgraph. A setting under a subgraph's name replaces the same
+setting from `all`, for that subgraph only. Above, every subgraph is cached except `accounts`.
+
+Entries live in memory by default. To share them between replicas and keep them across restarts, use
+[Redis](#redis).
+
+<Callout type="info">
+  Subgraphs decide what's cached. A response is only stored when its `Cache-Control` header (or a
+  [`@cacheControl` directive](#cachecontrol-in-the-supergraph)) allows it. A subgraph that sends
+  nothing isn't cached.
+</Callout>
+
+## What's cached
+
+The query planner turns a client operation into fetches. Two kinds of fetches are cached:
+
+- **Root fetches.** A query fetch sent to one subgraph, like `{ topProducts { id name } }` sent to
+  `products`. The whole subgraph response is one entry, so it's either a hit or a miss.
+- **Entity fetches.** An `_entities` fetch. **Each entity gets its own entry.** If a fetch needs 10
+  products and 7 are cached, only the other 3 go to the subgraph.
+
+A hit skips the subgraph call, including the
+[`on_subgraph_execute`](/docs/router/customizations/plugin-system/hooks#on_subgraph_execute) and
+[`on_subgraph_http_request`](/docs/router/customizations/plugin-system/hooks#on_subgraph_http_request)
+plugin hooks.
+
+Only queries use the cache. Mutations and subscriptions neither read nor write it, and neither do
+the entity fetches they trigger.
+
+### Partial entity hits
+
+Entities are looked up one by one, so some can be cached while others aren't:
+
+1. Each entity gets one key, even if it shows up many times.
+2. All the keys are looked up together, in one request to the store.
+3. The cached entities are removed from the subgraph request. The rest are sent as usual.
+4. The cached entities and the subgraph's answer are merged. The client can't tell which entity came
+   from where.
+
+When every entity is cached, the subgraph isn't called at all. Plugin hooks only see the missing
+entities, and don't run when nothing is missing.
+
+### `@defer`
+
+A query with [`@defer`](/docs/router/guides/defer) uses the cache like any other query. Its response
+always gets `Cache-Control: no-store`, though, because the router sends the headers before the
+deferred parts are ready.
+
+## When a response is stored
+
+A subgraph response is stored only when its `Cache-Control` header allows it. The rules apply in
+this order:
+
+1. `no-store`: not stored.
+2. `no-cache`: not stored, in any form, including `no-cache="Set-Cookie"`.
+3. `private` makes the response belong to one user. It's stored only under a
+   [scope](#private-responses-and-scopes), and not at all without one.
+4. If the subgraph request had **credentials**, the response counts as `private`, unless it also
+   says `public`, `s-maxage` or `must-revalidate`. Credentials are an `Authorization`,
+   `Proxy-Authorization` or `Cookie` header, or JWT claims forwarded in `extensions`.
+5. `s-maxage` sets the lifetime, and wins over `max-age`.
+6. `max-age` sets the lifetime when there's no `s-maxage`.
+7. Without a lifetime, [`fallback_ttl`](/docs/router/configuration/response_cache#fallback_ttl)
+   applies, but only if the header has `public`, `private`, `must-revalidate`, `proxy-revalidate`,
+   `stale-if-error` or `stale-while-revalidate`.
+
+`public` is optional: `Cache-Control: max-age=60` stores the response for 60 seconds.
+
+A few more details:
+
+- If the response has an `Age` header, the router subtracts it from the lifetime. A response with no
+  time left, like `max-age=0`, isn't stored.
+- A directive sent more than once keeps its lowest value. Quoted durations, like `max-age="60"`,
+  work too.
+- An unknown directive, like a vendor extension, is skipped. If the router knows none of the
+  directives, or a duration is invalid, the response isn't stored.
+- A missing or empty `Cache-Control` is never stored, and `fallback_ttl` doesn't apply to it.
+
+<Callout type="info">
+  `fallback_ttl` only works when the subgraph sends a `Cache-Control` header with one of the
+  directives from rule 7 and no lifetime, like `Cache-Control: public`. A subgraph that sends no
+  `Cache-Control` at all is never stored, whatever `fallback_ttl` says. To cache it anyway, use
+  [`@cacheControl`](#cachecontrol-in-the-supergraph).
+</Callout>
+
+Whatever the header says, a response is never stored when:
+
+- its status isn't 2xx
+- it has a `Set-Cookie` header
+- it's a root fetch with GraphQL errors (for entity fetches, see [Errors](#errors))
+- its `Vary` is `*`, or names a header that isn't in [`key_headers`](#headers-in-the-key)
+- the client sent `Cache-Control: no-store`
+- it's larger than [`max_entry_size`](/docs/router/configuration/response_cache#max_entry_size)
+
+<Callout type="warning">
+  A response without `private` is shared by every request with the same key. A subgraph that returns
+  data for one user must send `private` or `no-store`. Rule 4 only catches requests that carry
+  credentials. A user identified some other way, like a custom session header, isn't detected.
+</Callout>
+
+### Errors
+
+A response with GraphQL errors reaches the client as usual. Errors only decide what's stored.
+
+- **Root fetches.** Any error means nothing is stored.
+- **Entity fetches.** An error is matched to an entity by its path, like `["_entities", 2, "name"]`.
+  An entity is stored only when no error points to it. An error that points to no entity, like one
+  with no path, blocks storing the whole fetch.
+- `null` entities aren't stored. `null` fields inside an entity are.
+
+Nothing is stored from a fetch that failed, timed out or returned a malformed `_entities` list.
+Cached entities of that fetch are still served.
+
+### `@cacheControl` in the supergraph
+
+A `Cache-Control` header gives one lifetime for the whole subgraph response, so all entities of one
+fetch get the same lifetime. To give each type or field its own lifetime, turn on
+[`cache_control_directive`](/docs/router/configuration/response_cache#cache_control_directive):
+
+```yaml title="router.config.yaml"
+response_cache:
+  enabled: true
+  cache_control_directive: true
+```
+
+With `true`, the router reads `@cacheControl(maxAge:, scope:)`. Composition removes `@cacheControl`
+unless the subgraph keeps it with `@composeDirective`:
+
+```graphql
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.5", import: ["@key", "@composeDirective"])
+  @link(url: "https://myspecs.dev/cache/v1.0", import: ["@cacheControl"])
+  @composeDirective(name: "@cacheControl")
+
+enum CacheControlScope {
+  PUBLIC
+  PRIVATE
+}
+
+directive @cacheControl(maxAge: Int, scope: CacheControlScope) on FIELD_DEFINITION | OBJECT
+
+type Product @key(fields: "id") @cacheControl(maxAge: 300) {
+  id: ID!
+  name: String!
+  stock: Int! @cacheControl(maxAge: 10)
+}
+```
+
+How the router picks the lifetime:
+
+- **Entity fetches.** Each entity gets the smallest `maxAge` found on its type, on the fields the
+  fetch asks for, and on the types those fields return. So entities of one fetch can get different
+  lifetimes.
+- **Root fetches.** The smallest `maxAge` found on the fields the fetch asks for, at any depth, and
+  on the types they return.
+- **If the header has a lifetime too,** the smaller one wins.
+- **If it doesn't,** the directive alone is enough to store the response, even with no
+  `Cache-Control` header at all.
+- **The header can still say no.** With `no-store`, `no-cache`, a non-2xx status or a `Vary` outside
+  `key_headers`, the response isn't stored, whatever the directive says.
+- **`scope: PRIVATE`** works like `Cache-Control: private`.
+- **`maxAge: 0`** means not stored. A field or type without the directive doesn't limit the
+  lifetime. `inheritMaxAge` is ignored.
+
+If the supergraph doesn't define the directive with the configured arguments, the router rejects the
+supergraph with an error. To use other names, use the object form:
+
+```yaml title="router.config.yaml"
+response_cache:
+  cache_control_directive:
+    name: cache # without @
+    max_age_argument: ttl
+    scope_argument: visibility # optional
+```
+
+## Cache keys
+
+The cache key is built from everything that can change the subgraph's answer:
+
+- the subgraph, and the URL its request goes to (after
+  [`override_subgraph_urls`](/docs/router/configuration/override_subgraph_urls))
+- the subgraph operation, and the values of the variables it uses
+- for an entity, its `__typename` and key fields (its `@key` fields, plus `@requires` fields)
+- the values of the subgraph's [`key_headers`](#headers-in-the-key)
+- the client's `extensions` forwarded to the subgraph
+- the [scope](#private-responses-and-scopes) id, for private entries
+- the subgraph's schema
+
+What isn't in the key:
+
+- **The client operation.** Different client operations share entries when they send the same
+  request to the subgraph. For example, `{ topProducts { reviews { body } } }` and
+  `{ product(id: "1") { reviews { body } } }` both fetch the same reviews for `Product:1`.
+- **Request headers,** unless they're in `key_headers`.
+- **Forwarded JWT claims.** Claims like `exp` change with every token, so each token would get its
+  own entries. These fetches count as private instead (rule 4). A scope on a claim that doesn't
+  change, like `sub`, stores them per user.
+- **Anything a plugin adds** in `on_subgraph_execute` or `on_subgraph_http_request`. The key is
+  built before those hooks run.
+
+Forwarding a per-request value in `extensions`, like a tracing id, gives every request its own
+entry. Forward only what the subgraph reads.
+
+### Schema changes
+
+When a new supergraph loads, only the subgraphs whose schema changed get new keys. Their old entries
+aren't used anymore and expire on their own. Every other subgraph keeps its entries.
+
+### Headers in the key
+
+If [header propagation](/docs/router/guides/header-manipulation) forwards a header that changes the
+subgraph's answer, like `Accept-Language`, list it in `key_headers`:
+
+```yaml title="router.config.yaml"
+response_cache:
+  subgraphs:
+    products:
+      key_headers: [accept-language]
+```
+
+- Values are read from the subgraph request, after header propagation.
+- Names are case-insensitive. A header sent several times uses all its values, in order.
+- A missing header and an empty header count as different values.
+
+If a subgraph sends `Vary`, every header it lists must be in `key_headers`. Otherwise the response
+isn't stored, and a debug log says which header to add. `Accept-Encoding` doesn't count, since the
+router decompresses responses itself.
+
+<Callout type="warning">
+  If two requests differ only in a forwarded header, they share one entry, unless that header is in
+  `key_headers`. If the subgraph lists the header in `Vary`, you're safe: nothing is stored until
+  you add it. If the subgraph's answer depends on a header it doesn't list in `Vary`, it must send
+  `no-store`, or `private` with a scope based on that header.
+</Callout>
+
+## Private responses and scopes
+
+A **scope** is an expression that returns an id for whoever a request belongs to: a user, a tenant
+or an organization. Private responses are stored per id.
+
+```yaml title="router.config.yaml"
+response_cache:
+  subgraphs:
+    all:
+      scope:
+        expression: '.request.jwt.claims.sub'
+    inventory:
+      scope:
+        expression: '.request.headers."x-tenant-id"'
+```
+
+- The expression sees `.request.headers` and `.request.jwt.claims`, and must return a string.
+  Anything else counts as no id.
+- A lookup with one id never finds an entry stored under another.
+- Without an id, like an anonymous request, a private response isn't stored. That's not an error.
+- Ids are hashed before they go into the key, so raw ids never reach the store.
+- Public responses aren't affected. They use the shared key, whatever the id.
+
+The router only knows a response is private once it has it. So for a subgraph with a scope, it looks
+up the shared entry and the user's own entry at the same time.
+
+**Why scopes matter.** If header rules forward `Authorization`, `Proxy-Authorization` or `Cookie` to
+a subgraph, its responses count as private (rule 4). They're only cached if the subgraph has a
+scope, or if it marks the responses anyone may see as `public`. Forwarding JWT claims to subgraphs
+does the same for every subgraph.
+
+<Callout type="warning">
+  A scope only separates entries by id. Requests with the same id share entries. If the scope reads
+  a header the client sets itself, a client can send someone else's id and read their data. Use
+  verified JWT claims instead: the [JWT plugin](/docs/router/security/jwt-authentication) rejects
+  invalid tokens before the request runs.
+</Callout>
+
+## Client `Cache-Control`
+
+Clients can control caching of their own request with the `Cache-Control` request header:
+
+| Directive        | Effect                                                                                                                                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `no-cache`       | The cache isn't read, every fetch goes to its subgraph. Responses are still stored, so the request refreshes the entries for everyone. |
+| `no-store`       | Nothing from the request is stored. Cached entries can still answer it.                                                                |
+| both             | The cache is neither read nor written.                                                                                                 |
+| `only-if-cached` | No subgraph is called. A fetch the cache can't answer fails with `NOT_IN_RESPONSE_CACHE`, and the status is `504`.                     |
+
+`only-if-cached` is useful to check that the cache is warm. The router ignores every other
+directive, and `Pragma`. The directives apply to every fetch of the request. They don't change the
+`Cache-Control` the client gets back.
+
+Requests with `no-cache` still share subgraph fetches that are already running. So many `no-cache`
+requests for the same data at once still send one request to the subgraph.
+
+<Callout type="warning">
+  [`client_cache_control: false`](/docs/router/configuration/response_cache#client_cache_control)
+  makes the router ignore these directives. It's for clients that skip the cache without meaning
+  harm, like a browser hard reload or `fetch(url, { cache: "reload" })`. It doesn't protect your
+  subgraphs from someone who wants to skip the cache on purpose: they can send new variables or a
+  slightly different query every time. Use rate limiting or
+  [persisted documents](/docs/router/security/persisted-documents) for that.
+</Callout>
+
+## Storage
+
+### In memory
+
+The default. No setup needed:
+
+```yaml title="router.config.yaml"
+response_cache:
+  storage:
+    type: memory
+    memory:
+      max_size: 64MB
+```
+
+- Each replica has its own cache, and it's gone after a restart.
+- `max_size` limits the total size of the entries, not how many there are. The size includes the
+  router's own bookkeeping for each entry, so it's close to the real memory used.
+- When it's full, the entries used least are removed first.
+
+<Callout type="warning">
+  An invalidation only reaches the replica that received it. Use Redis if you run several replicas
+  and rely on invalidation.
+</Callout>
+
+### Redis
+
+```yaml title="router.config.yaml"
+response_cache:
+  storage:
+    type: redis
+    redis:
+      urls: ['redis://localhost:6379']
+      username:
+        expression: env("REDIS_USERNAME")
+      password:
+        expression: env("REDIS_PASSWORD")
+```
+
+- All replicas share one cache, and entries survive restarts. Replicas running the same supergraph
+  share entries.
+- **Redis 7.0 or newer** is required.
+- **TLS:** use a `rediss://` URL. The server certificate is checked against the system's trusted
+  certificates. There's no config option for a custom CA: to trust a private CA, point the
+  `SSL_CERT_FILE` environment variable at its certificate file.
+- **Key prefix:** every key the router writes starts with `key_prefix` (`hive_response_cache:` by
+  default). If other apps use the same Redis, keep a prefix only the cache uses, so neither touches
+  the other's keys.
+- **Cluster:** set `cluster: true` and list some of the nodes in `urls`. Without it, `urls` takes
+  one URL. With [`subgraph_hash_tag`](/docs/router/configuration/response_cache#redis), all entries
+  of a subgraph go to the same node. A fetch is then read with one `MGET` instead of one `GET` per
+  key, but a busy subgraph puts all its load on that one node.
+- **Reads:** all keys of a fetch are read in one request to Redis. A read slower than
+  `fetch_timeout` (`150ms`) counts as a miss.
+- **Writes** run in the background after the subgraph responds, so the client never waits for them.
+  A write slower than `insert_timeout` (`500ms`) is dropped.
+
+<Callout type="warning">
+  Set Redis's `maxmemory-policy` to `volatile-ttl` or `noeviction`. Never use an `allkeys-*` policy.
+</Callout>
+
+For invalidation, the router keeps lists of entries ([indexes](#indexes)), and these lists live
+longer than the entries in them.
+
+- **`volatile-ttl`** (recommended) removes the keys closest to expiring first, so entries go before
+  their lists. Redis picks from a small sample of keys rather than all of them, so the order is
+  close, not exact.
+- **`noeviction`** removes nothing. When Redis is full, writes fail and show up in
+  `hive.router.response_cache.store_failures_total`. Failed writes also count toward
+  [pausing the cache](#when-the-store-fails), so a full Redis can make the cache pause and resume
+  again and again. Give Redis enough memory, and watch its memory use.
+- **`allkeys-lru`** and the other `allkeys-*` policies can remove a list while its entries stay.
+  Those entries then can't be invalidated anymore.
+
+### When the store fails
+
+A cache failure never fails a request. A failed read is a miss and the subgraph is called. A failed
+write drops the entry.
+
+After 3 Redis errors in a row, the router pauses the cache: every lookup is a miss and nothing is
+stored, so requests don't wait for Redis to time out. The router pings Redis every second and turns
+the cache back on as soon as Redis answers. While it's paused, the
+`hive.router.response_cache.paused` gauge is `1`. Invalidation requests aren't paused: they fail, so
+whoever sent them knows.
+
+By default the router starts even when Redis isn't reachable, and connects in the background. Set
+[`required_to_start: true`](/docs/router/configuration/response_cache#redis) to fail startup
+instead.
+
+Entries larger than [`max_entry_size`](/docs/router/configuration/response_cache#max_entry_size)
+(`1MB`) aren't stored, with either store.
+
+## Invalidation
+
+Entries expire when their lifetime ends. To remove them sooner, send a request to the invalidation
+endpoint:
+
+```yaml title="router.config.yaml"
+response_cache:
+  invalidation:
+    enabled: true
+    listen: 127.0.0.1:4001
+    path: /invalidation
+    shared_key:
+      expression: env("HIVE_RESPONSE_CACHE_INVALIDATION_KEY")
+```
+
+- The endpoint has its own address, separate from the router's port. By default it only listens on
+  `127.0.0.1`, so it's never public by accident.
+- `shared_key` is required and must be at least 32 characters, or the router doesn't start.
+- It uses plain HTTP, without TLS. Keep it on `127.0.0.1` or a private network, or put a TLS proxy
+  in front of it.
+
+Send a `POST` with the key in the `Authorization` header (no `Bearer` prefix), and a JSON array of
+what to remove:
+
+```bash
+curl -X POST "http://127.0.0.1:4001/invalidation" \
+  -H "Authorization: ${HIVE_RESPONSE_CACHE_INVALIDATION_KEY}" \
+  -H "Content-Type: application/json" \
+  -d '[
+    { "kind": "subgraph", "subgraph": "products" },
+    { "kind": "type", "subgraph": "products", "type": "Product" },
+    { "kind": "cache_tag", "subgraphs": ["products", "reviews"], "cache_tag": "product-42" },
+    { "kind": "entity", "type": "Product", "key": { "id": "42" } },
+    { "kind": "scope", "scope": "user-42" }
+  ]'
+```
+
+| `kind`      | Removes                                                        | Fields                   |
+| ----------- | -------------------------------------------------------------- | ------------------------ |
+| `subgraph`  | Every entry of the subgraph                                    | `subgraph`               |
+| `type`      | Every entity entry of that type, from the subgraph             | `subgraph`, `type`       |
+| `cache_tag` | Every entry the listed subgraphs [tagged](#cache-tags) with it | `subgraphs`, `cache_tag` |
+| `entity`    | Every entry, from any subgraph, that holds the entity          | `type`, `key`            |
+| `scope`     | Every private entry, from any subgraph, stored under that id   | `scope`                  |
+
+Every kind removes private entries too.
+
+**`entity`** has no subgraph field. It removes every entry that contains the entity, in every
+subgraph: its own entity entries, and root entries whose data includes it. For example, invalidating
+`Product` `42` also removes a cached `topProducts` list that contains it. It needs no schema change:
+no `@cacheTag` is required. The `key` must have all fields of at least one `@key` of the type. Value
+types must match too: `"42"` and `42` are different keys. Other fields are ignored.
+
+**`scope`** takes the raw id the scope expression returns, like the JWT `sub`, and removes that id's
+private entries in every subgraph. You can't limit it to one subgraph. It's for dropping one user's
+data at once: on logout, after a permission change, or for a data deletion request.
+
+Responses:
+
+| Status | When                                                                                |
+| ------ | ----------------------------------------------------------------------------------- |
+| `202`  | Removed. The body is `{ "count": N }`, the number of keys removed.                  |
+| `400`  | An element is invalid. Nothing is removed, and the body lists an error per element. |
+| `401`  | The key is missing or wrong.                                                        |
+| `405`  | The method isn't `POST`.                                                            |
+| `408`  | The body didn't arrive within 10 seconds.                                           |
+| `413`  | The body is over 1 MB.                                                              |
+
+The whole array is checked before anything is removed, so one bad element rejects the whole request.
+An unknown kind, a missing field, a subgraph or type the supergraph doesn't have, or an entity key
+without a complete `@key` makes it a `400`.
+
+If an invalidation happens while the router is still saving an entry it fetched before, the save is
+dropped. So old data can't come back into the cache.
+
+### Cache tags
+
+A cache tag names what an entry is about, like `products` or `product-42`. Tags come from
+`@cacheTag` in the subgraph schema (Federation v2.12):
+
+```graphql
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.12", import: ["@key", "@cacheTag"])
+
+type Query {
+  products: [Product!]! @cacheTag(format: "products")
+  productsInCategory(id: ID!): [Product!]! @cacheTag(format: "category-{$args.id}")
+}
+
+type Product @key(fields: "id") @cacheTag(format: "product-{$key.id}") {
+  id: ID!
+  name: String!
+}
+```
+
+- On root fields, `{$args.id}` is the field's argument. `{$args.input.id}` reaches into an input
+  object.
+- On entity types, `{$key.id}` is a field of the entity's key. `{$key.country.name}` reaches into a
+  nested key. Each entity gets its own tags.
+- Strings go in without quotes, numbers and booleans as written.
+- If a tag can't be built (the value is missing, `null`, a list or an object), the entry isn't
+  stored. Otherwise it would be stored without that tag, and an invalidation by the tag would miss
+  it.
+
+The router doesn't read cache tags from subgraph response extensions. A tag can only come from a
+field's arguments or an entity's key.
+
+### Indexes
+
+For each kind of invalidation, the router keeps an index and updates it on every write. If you never
+invalidate by some kind, its index is wasted work, so you can turn it off per subgraph:
+
+```yaml title="router.config.yaml"
+response_cache:
+  subgraphs:
+    all:
+      indexes:
+        entity: false
+```
+
+- They're all on by default.
+- Invalidating by a kind is a `400` when its index is off in every subgraph the request names.
+  Otherwise, subgraphs with it off are skipped.
+- Turning an index back on only covers new entries.
+- With the endpoint off, the router writes no indexes, and each entry is one `SET` in Redis. Those
+  entries can't be invalidated later, only expire.
+- Replicas that share one Redis need the same `invalidation.enabled` and `indexes`.
+
+**What indexes cost.** Every index is a Redis key, and each write adds the entry to its indexes. In
+one test, `{ topProducts { upc name price reviews { id body } } }` made 1 root fetch and 1 entity
+fetch for 3 products, and wrote 15 Redis keys:
+
+- 4 entries (1 root entry and 3 entities)
+- 2 subgraph indexes and 2 type indexes
+- 4 `@cacheTag` indexes
+- 3 entity indexes
+
+With private responses and a scope, the first user wrote 16 keys, and each extra user added 5 (4
+entries and 1 scope index). An entity index lists every entry that holds the entity, so a list of N
+entities adds N members to the indexes.
+
+If you don't need to invalidate by entity or by scope, turn those indexes off to save the keys and
+the writes:
+
+```yaml title="router.config.yaml"
+response_cache:
+  subgraphs:
+    all:
+      indexes:
+        entity: false
+        scope: false
+```
+
+## CDN caching
+
+A CDN in front of the router can cache whole client responses. The router sends it what it needs:
+
+- the merged `Cache-Control`, which says whether and how long to cache
+- `Vary`, which says which request headers change the response
+- a cache tag header, which says what the response holds, so you can purge the CDN by tag
+
+```yaml title="router.config.yaml"
+headers:
+  all:
+    response:
+      - propagate:
+          named: cache-control
+          algorithm: append
+response_cache:
+  enabled: true
+  cdn:
+    vary: [accept-language]
+    cache_tags:
+      enabled: true
+      cdn: cloudflare # cloudflare | fastly | akamai | custom
+```
+
+The client only gets `Cache-Control` when a header rule forwards it, as above. The router merges the
+values from every fetch of the request, cache hits included (see
+[Restrictive `Cache-Control` Merging](/docs/router/guides/header-manipulation#restrictive-cache-control-merging)).
+A hit uses the header the subgraph first sent, minus the time the entry already spent in the cache.
+So a CDN never keeps a response longer than the router keeps the entry. If the lifetime came from
+`fallback_ttl` or `@cacheControl`, it's sent as `max-age`.
+
+A private fetch always adds `private`, even when it's private only because of credentials. Responses
+with errors, and mutations, get `no-store`. So a CDN that follows `Cache-Control` doesn't store any
+of them.
+
+### Requests a CDN can cache
+
+- **Send queries as `GET`.** CDNs don't serve `POST` requests from their cache.
+- **Prefer [persisted documents](/docs/router/security/persisted-documents).** A `documentId` keeps
+  URLs short. Also write `variables` the same way every time, so one query doesn't end up as several
+  CDN entries.
+- **CSRF prevention**, if it's on, needs a special header on `GET` requests. The CDN must pass it to
+  the router, and not use it in its cache key.
+
+If clients can't switch to `GET`, an edge script can cache `POST` requests. Build its cache key from
+`query` (or `documentId`), `operationName` and `variables` (with keys sorted), plus each header the
+router lists in `Vary`. Store each response for as long as the router's `Cache-Control` says.
+
+### `Vary`
+
+The router stores one entry per `key_headers` value. A CDN only looks at the URL, so without `Vary`,
+it would serve the first language it cached to everyone. `cdn.vary` adds client headers to `Vary` on
+every query response.
+
+The router can't build this list for you. `key_headers` are headers of the subgraph request, and
+header rules may have renamed them or computed them from client headers. List the client headers
+yourself. `*` isn't allowed.
+
+<Callout type="warning">
+  If a header in `key_headers` comes from a client header, add that client header to `cdn.vary` too,
+  or to the CDN's cache key. Otherwise the router stores one entry per value, but the CDN serves the
+  first one it stored to everyone.
+</Callout>
+
+### Cache tag header
+
+This header lists labels for everything in the response. When data changes, you purge the CDN by
+label, through the CDN's own API. It's only sent on query responses a CDN is allowed to store.
+
+Labels go from broadest to most specific:
+
+1. `subgraph-{subgraph}`, for every subgraph the request fetched from
+2. `type-{subgraph}-{type}`, for every cached fetch: the entity's type, or the query root type
+3. [cache tags](#cache-tags), from `@cacheTag`
+
+Cache hits send the same tags as the original response, so the header is the same either way. If
+some cache tags can't be built, the response is sent as `private` and without the header, because a
+purge by the missing tag wouldn't reach the CDN's copy.
+
+Entity keys aren't in the header. To purge one entity at the CDN, give it a tag, like
+`@cacheTag(format: "product-{$key.id}")`.
+
+| `cdn`                  | Header           | Delimiter   | Header size         | Tag length  | Tags     |
+| ---------------------- | ---------------- | ----------- | ------------------- | ----------- | -------- |
+| `cloudflare` (default) | `Cache-Tag`      | `,`         | 16 KB               | 1,024       | no limit |
+| `fastly`               | `Surrogate-Key`  | space       | 16,384 bytes        | 1,024 bytes | no limit |
+| `akamai`               | `Edge-Cache-Tag` | `,`         | 8,192 bytes         | 128         | 128      |
+| `custom`               | `header`         | `delimiter` | `max_bytes` (8,192) | no limit    | no limit |
+
+Labels the CDN wouldn't accept (too long, or with characters it doesn't allow) are dropped and
+counted in `hive.router.response_cache.cdn_dropped_labels_total`. When the header is full, the
+remaining labels are dropped. Broad labels come first, so you can always purge by subgraph. Akamai
+doesn't allow `:` in tags, so use `product-42` rather than `product:42`.
+
+Cloudflare, Fastly and Akamai remove the header before the response reaches users. With `custom`,
+make sure your CDN or proxy does: cache tags can contain ids.
+
+<Callout type="info">
+  The invalidation endpoint doesn't purge the CDN. Invalidate the router first, then purge the CDN.
+  Otherwise the CDN could fetch the old data from the router's cache again.
+</Callout>
+
+## Cost of a miss
+
+A miss costs more router CPU than no cache at all: the router looks up the entry, calls the
+subgraph, then writes the new entry and its indexes. In one laptop test, where every request missed,
+router CPU per request went up about 1.5x with the memory store and about 2x with Redis, and median
+latency about doubled with Redis. Hits cost less than no cache: about 0.9x with Redis and 0.45x in
+memory.
+
+So a cold cache, after a deploy or after a schema change resets a subgraph's keys, costs real CPU.
+Leave room for it, or send traffic to a new deployment gradually. Treat these numbers as a rough
+guide, and measure with your own traffic.
+
+## Monitoring
+
+**Metrics.** The router reports lookups by result, stored entries, store failures and duration,
+invalidations, the paused gauge, and the memory store's size and evictions. See
+[Response cache metrics](/docs/router/observability/metrics#response-cache).
+
+- Low hit rate? Check `lookups_total` for each subgraph, and `entries_total` to see which responses
+  weren't stored and why.
+- Memory store: if `memory.size` stays at `max_size` and `memory.evictions_total` keeps growing,
+  `max_size` is too small.
+- Redis: alert on `hive.router.response_cache.paused` being `1`, and watch Redis's own
+  `evicted_keys`.
+
+**Traces.** Each fetch that reads the cache gets a `response_cache.lookup` span, with the subgraph,
+the fetch kind, keys, hits and the result: `hit`, `partial_hit`, `miss` or `bypass`. It includes the
+time spent waiting for the store, so a slow Redis shows up here, not in the subgraph's span. Each
+request to the invalidation endpoint gets a `response_cache.invalidation` span.
+
+**Debug header.** With
+[`debug_header: true`](/docs/router/configuration/response_cache#debug_header), query responses
+carry a [`Cache-Status`](https://www.rfc-editor.org/rfc/rfc9211) header: `hive-router; hit`,
+`hive-router; fwd=uri-miss`, or `hive-router; fwd=uri-miss; detail=partial` when only some parts
+came from the cache. It tells anyone what's cached, so keep it off in production. Behind a CDN, the
+router's entry shows its result from when the CDN last fetched, not for the current request. A CDN
+that also sends `Cache-Status` adds its own entry after the router's, so both show in one header.
