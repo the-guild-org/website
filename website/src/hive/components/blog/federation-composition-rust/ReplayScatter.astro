@@ -110,14 +110,14 @@ const fixturePoints = fixtures.map(f => ({
     {guides.map(g => (
       <>
         <line
-          class="guide"
+          class={`guide guide-${g.factor}`}
           x1={g.x1}
           y1={g.y1}
           x2={g.x2}
           y2={g.y2}
           stroke-dasharray={g.factor === 1 ? undefined : '4 4'}
         />
-        <text x={g.x2 - 4} y={g.y2 - 6} text-anchor="end">
+        <text class={`guide-${g.factor}`} x={g.x2 - 4} y={g.y2 - 6} text-anchor="end">
           {g.label}
         </text>
       </>
@@ -156,6 +156,45 @@ const fixturePoints = fixtures.map(f => ({
     stroke: var(--replay-text);
     stroke-width: 1;
     opacity: 0.6;
+  }
+
+  /* 5× and 10× get their own colors (distinct from the Rust/TypeScript dots) so the bands are
+     easy to tell apart. */
+  .replay-scatter {
+    --replay-guide-5: #16a34a;
+    --replay-guide-10: #9333ea;
+  }
+
+  :global(.dark) .replay-scatter {
+    --replay-guide-5: #4ade80;
+    --replay-guide-10: #c084fc;
+  }
+
+  .replay-scatter line.guide-5,
+  .replay-scatter line.guide-10 {
+    stroke-width: 1.5;
+    opacity: 0.9;
+  }
+
+  .replay-scatter line.guide-5 {
+    stroke: var(--replay-guide-5);
+  }
+
+  .replay-scatter line.guide-10 {
+    stroke: var(--replay-guide-10);
+  }
+
+  .replay-scatter svg text.guide-5,
+  .replay-scatter svg text.guide-10 {
+    font-weight: 600;
+  }
+
+  .replay-scatter svg text.guide-5 {
+    fill: var(--replay-guide-5);
+  }
+
+  .replay-scatter svg text.guide-10 {
+    fill: var(--replay-guide-10);
   }
 
   .replay-scatter .points circle,
