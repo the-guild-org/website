@@ -279,9 +279,10 @@ type User
 
 These rules only apply to subgraphs that use `@cacheControl`.
 
-- **Field and type.** A field's own `maxAge` and `scope` win over its return type's. Anything the
-  field leaves out comes from the type. So a field's `scope: PUBLIC` beats its type's `PRIVATE`, and
-  a field's `inheritMaxAge` only counts when its return type has no `maxAge`.
+- **Field and type.** A field's own `maxAge` wins over its return type's. Without one, the field
+  takes the type's. A field's `inheritMaxAge` only counts when its return type has no `maxAge`.
+- **`PRIVATE` always wins.** A field is private when the field or its return type says `PRIVATE`. A
+  field's `scope: PUBLIC` can't make a private type's data shared.
 - **Missing `maxAge`.** A root field, a field returning an object, interface or union, or an entity
   type with no `maxAge` counts as `0`, so it isn't cached. Unless the field or its type says
   `inheritMaxAge: true`. Fields returning scalars or enums take their parent's lifetime.
