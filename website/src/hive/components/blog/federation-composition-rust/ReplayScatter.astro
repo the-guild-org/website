@@ -88,6 +88,8 @@ const fixturePoints = fixtures.map(f => ({
   <svg
     viewBox={`0 0 ${W} ${H}`}
     role="img"
+    tabindex="0"
+    aria-describedby="replay-scatter-keys"
     aria-label={`Scatter plot of ${versions.length} production graph versions and ${fixtures.length} benchmark fixtures, TypeScript composition time against Rust composition time, both on a log scale. Every version is at least 4× faster in Rust. Fixtures: ${fixtures.map(f => `${f.name} ${(f.tsMs / f.rustMs).toFixed(1)}× faster`).join(', ')}.`}
   >
     {ticks.map(v => (
@@ -149,6 +151,11 @@ const fixturePoints = fixtures.map(f => ({
     <circle class="focus" r="8" display="none" />
   </svg>
   <div data-tooltip hidden></div>
+  <p id="replay-scatter-keys" class="sr-only">
+    Use the arrow keys to step through the graph versions from fastest to slowest TypeScript time,
+    Home and End to jump to the first and last one.
+  </p>
+  <p class="sr-only" aria-live="polite" data-live></p>
   <p class="replay-chart-caption">
     One periwinkle dot per production graph version ({versions.length} in total), median of at least
     5 runs each. A graph version is a set of subgraphs that compose to a supergraph. The amber dots
@@ -332,6 +339,12 @@ const fixturePoints = fixtures.map(f => ({
     margin: 0.5rem 0;
   }
 
+  .replay-scatter > svg:focus-visible {
+    outline: 2px solid var(--replay-rust);
+    outline-offset: 4px;
+    border-radius: 0.25rem;
+  }
+
   .replay-scatter .focus {
     fill: none;
     stroke: var(--color-fd-foreground);
@@ -389,7 +402,11 @@ const fixturePoints = fixtures.map(f => ({
       c => [c.cx.baseVal.value, c.cy.baseVal.value, c.dataset.b] as const,
     );
 
+    const live = figure.querySelector<HTMLElement>('[data-live]');
+    // Point selected with the keyboard (index into `coords`), -1 if none.
+    let cursor = -1;
     const clear = () => {
+      cursor = -1;
       focus.setAttribute('display', 'none');
       hideTooltip(figure);
     };
@@ -447,6 +464,37 @@ const fixturePoints = fixtures.map(f => ({
       });
     }
 
+    // Shows the tooltip for point `i` (index into `coords`), anchored at the given client position.
+    const inspect = (i: number, anchor: { clientX: number; clientY: number }) => {
+      const fixture = i >= versions.length ? fixtures[i - versions.length] : undefined;
+      const [ts, rust, subgraphs] = fixture
+        ? [fixture.tsMs, fixture.rustMs, fixture.subgraphs]
+        : versions[i]!;
+      focus.setAttribute('cx', String(coords[i]![0]));
+      focus.setAttribute('cy', String(coords[i]![1]));
+      focus.removeAttribute('display');
+      const kicker = fixture ? 'Benchmark fixture' : 'Production graph version';
+      const name = fixture ? fixture.name : `${subgraphs} subgraph${subgraphs === 1 ? '' : 's'}`;
+      const speedup = `${(ts / rust).toFixed(1)}× faster`;
+      showTooltip(
+        figure,
+        anchor,
+        tooltipHtml({
+          kicker,
+          title: fixture ? `<code>${name}</code>` : name,
+          badge: speedup,
+          rows: [
+            { label: 'TypeScript', value: formatMs(ts), color: 'var(--replay-ts)' },
+            { label: 'Rust', value: formatMs(rust), color: 'var(--replay-rust)' },
+            ...(fixture ? [{ label: 'Subgraphs', value: String(subgraphs) }] : []),
+          ],
+        }),
+      );
+      if (live) {
+        live.textContent = `${kicker}, ${name}: TypeScript ${formatMs(ts)}, Rust ${formatMs(rust)}, ${speedup}.`;
+      }
+    };
+
     // Nearest-point tooltip
     svg.addEventListener('pointermove', event => {
       const ctm = svg.getScreenCTM();
@@ -464,30 +512,48 @@ const fixturePoints = fixtures.map(f => ({
         }
       });
       if (best < 0) return clear();
-      const fixture = best >= versions.length ? fixtures[best - versions.length] : undefined;
-      const [ts, rust, subgraphs] = fixture
-        ? [fixture.tsMs, fixture.rustMs, fixture.subgraphs]
-        : versions[best]!;
-      focus.setAttribute('cx', String(coords[best]![0]));
-      focus.setAttribute('cy', String(coords[best]![1]));
-      focus.removeAttribute('display');
-      showTooltip(
-        figure,
-        event,
-        tooltipHtml({
-          kicker: fixture ? 'Benchmark fixture' : 'Production graph version',
-          title: fixture
-            ? `<code>${fixture.name}</code>`
-            : `${subgraphs} subgraph${subgraphs === 1 ? '' : 's'}`,
-          badge: `${(ts / rust).toFixed(1)}× faster`,
-          rows: [
-            { label: 'TypeScript', value: formatMs(ts), color: 'var(--replay-ts)' },
-            { label: 'Rust', value: formatMs(rust), color: 'var(--replay-rust)' },
-            ...(fixture ? [{ label: 'Subgraphs', value: String(subgraphs) }] : []),
-          ],
-        }),
-      );
+      inspect(best, event);
     });
+
+    // Keyboard: the plot is a single tab stop; the arrow keys step through the (highlighted)
+    // points from fastest to slowest TypeScript time, Home/End jump to the ends, Escape hides.
+    const allCircles = [...circles, ...fixtureCircles];
+    const byX = coords.map((_, i) => i).sort((a, b) => coords[a]![0] - coords[b]![0]);
+    svg.addEventListener('keydown', event => {
+      const active = figure.dataset.active;
+      const order = active === undefined ? byX : byX.filter(i => coords[i]![2] === active);
+      if (order.length === 0) return;
+      const pos = cursor < 0 ? -1 : order.indexOf(cursor);
+      let next: number;
+      switch (event.key) {
+        case 'ArrowRight':
+        case 'ArrowUp':
+          next = pos < 0 ? 0 : Math.min(pos + 1, order.length - 1);
+          break;
+        case 'ArrowLeft':
+        case 'ArrowDown':
+          next = pos < 0 ? 0 : Math.max(pos - 1, 0);
+          break;
+        case 'Home':
+          next = 0;
+          break;
+        case 'End':
+          next = order.length - 1;
+          break;
+        case 'Escape':
+          if (cursor < 0) return;
+          event.stopPropagation();
+          event.preventDefault();
+          return clear();
+        default:
+          return;
+      }
+      event.preventDefault();
+      cursor = order[next]!;
+      const box = allCircles[cursor]!.getBoundingClientRect();
+      inspect(cursor, { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
+    });
+    svg.addEventListener('blur', clear);
     svg.addEventListener('pointerleave', clear);
   });
 </script>

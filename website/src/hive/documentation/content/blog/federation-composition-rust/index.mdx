@@ -252,8 +252,8 @@ Each runtime manages memory differently, so each column measures what is meaning
 - **WebAssembly:** the size of the linear memory.
 - **napi-rs:** the increase of the process's resident memory (RSS) during the composition.
 
-On `edge0`, TypeScript needs 23x the heap of native Rust and 13x the memory of the Node.js addon.
-Measured as the peak RSS of the whole process, TypeScript peaks at 5,675 MB for `edge0`.
+On `edge0`, TypeScript needs 23x the heap of native Rust. Measured as the peak RSS of the whole
+process, TypeScript peaks at 5,675 MB for `edge0`.
 
 ### Real-world schemas from Hive Cloud
 
@@ -263,16 +263,19 @@ version with the TypeScript library (v0.28.0) and with the Rust port as a Node.j
 Hive Console runs. Each composition starts from the subgraph SDLs and returns the supergraph SDL,
 and each time is the median of at least 5 runs, measured on Apple Silicon with Node.js 26.13.1.
 
-|                       | TypeScript |     Rust | Speedup |
-| --------------------- | ---------: | -------: | ------: |
-| Median version        |    73.7 ms |  10.5 ms |    7.0x |
-| p95 version           |   756.5 ms | 123.3 ms |    6.1x |
-| Slowest version       |     2.30 s | 350.0 ms |    6.6x |
-| All versions, summed  |   428.23 s |  67.18 s |    6.4x |
+|                      | TypeScript |     Rust | TypeScript ÷ Rust |
+| -------------------- | ---------: | -------: | ----------------: |
+| Median version       |    73.7 ms |  10.5 ms |              7.0x |
+| p95 version          |   756.5 ms | 123.3 ms |              6.1x |
+| Slowest version      |     2.30 s | 350.0 ms |              6.6x |
+| All versions, summed |   428.23 s |  67.18 s |              6.4x |
 
-Every single version is faster with Rust: the median version is 7.4x faster, the slowest case still
-4.3x, and the fastest 24.7x. Hover over a dot to see the version behind it, or pick a subgraph count
-to highlight those versions.
+The percentiles of each column are computed independently, so the median TypeScript time and the
+median Rust time can belong to different versions. The speedup of each individual version is a
+different statistic: every single version is faster with Rust, the median per-version speedup is
+7.4x, the smallest speedup still 4.3x, and the largest 24.7x. Hover over a dot (or focus the chart
+and use the arrow keys) to see the version behind it, or pick a subgraph count to highlight those
+versions.
 
 <Callout type="info">
 
@@ -429,7 +432,8 @@ instead of graphql-js `DocumentNode`s, so it does not depend on `graphql` at all
 
 ## Using it from Rust
 
-The Rust library is published to crates.io as `federation-composition`:
+The Rust library is published to crates.io as
+[`hive-federation-composition`](https://crates.io/crates/hive-federation-composition):
 
 ```toml
 [dependencies]

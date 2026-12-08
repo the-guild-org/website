@@ -63,7 +63,11 @@ export function tooltipHtml({ kicker, title, badge, rows }: TooltipContent): str
  * Client side: shows `html` in the chart's tooltip element, next to the pointer, kept inside the
  * chart container.
  */
-export function showTooltip(container: HTMLElement, event: PointerEvent, html: string) {
+export function showTooltip(
+  container: HTMLElement,
+  event: { clientX: number; clientY: number },
+  html: string,
+) {
   const tip = container.querySelector<HTMLElement>('[data-tooltip]');
   if (!tip) return;
   tip.innerHTML = html;
