@@ -151,13 +151,13 @@ its own.
 
 <Callout type="warning">
   The router reads `@cacheControl` only from a supergraph built by Hive's composition. A supergraph
-  built any other way doesn't link the cache control spec. If it has a plain `@cacheControl`, the
+  built any other way doesn't link the cache spec. If it has a plain `@cacheControl`, the
   router ignores it, and every subgraph is cached by its `Cache-Control` header alone.
 </Callout>
 
 Hive's composition:
 
-- adds `@link(url: "https://specs.graphql-hive.com/cacheControl/v0.1", for: EXECUTION)` to the
+- adds `@link(url: "https://specs.graphql-hive.com/cache/v0.1", for: EXECUTION)` to the
   supergraph, only when at least one subgraph uses `@cacheControl`. A supergraph that doesn't use it
   stays the same.
 - turns every use into
@@ -170,12 +170,13 @@ supergraph. On a reload, it keeps the one it already has.
 
 #### In the subgraphs
 
-Subgraphs need Federation v2.8 or later, and import `@cacheControl` from the Hive link:
+Subgraphs need Federation v2.8 or later, and import `@cacheControl` from the cache spec, the same
+link the supergraph gets:
 
 ```graphql
 extend schema
   @link(url: "https://specs.apollo.dev/federation/v2.8", import: ["@key"])
-  @link(url: "https://specs.graphql-hive.com/hive/v1.0", import: ["@cacheControl"])
+  @link(url: "https://specs.graphql-hive.com/cache/v0.1", import: ["@cacheControl"])
 ```
 
 You don't need to declare the directive, composition provides it:
