@@ -49,6 +49,8 @@ and what it gives you in numbers.
   or [from Rust](#using-it-from-rust) as the `hive-federation-composition` crate.
 - Together with [Hive Router](/router), it completes a federation toolchain that is fully in Rust
   and fully MIT licensed.
+- We will **deprecate the TypeScript library, `@theguild/federation-composition`, by the end of
+  2026** and recommend switching to the Rust port ([what is next](#what-is-next)).
 
 ## Why we did it
 
@@ -422,6 +424,9 @@ const { supergraph, contracts } = composeServicesWithContracts(services, [
 
 <Callout type="info">
 
+We will deprecate `@theguild/federation-composition` by the end of 2026, so we recommend switching
+to `@graphql-hive/federation-composition` now.
+
 The new package has a smaller API than `@theguild/federation-composition`: it takes SDL strings
 instead of graphql-js `DocumentNode`s, so it does not depend on `graphql` at all. If you use
 `composeServices` from `@theguild/federation-composition`, migrating is mostly a matter of passing
@@ -486,15 +491,21 @@ the next release, and the schema service needs less memory to do the same work.
 
 ## What is next
 
-For now, the TypeScript library remains the reference implementation. Fixes and new federation
+We will **deprecate the TypeScript library, `@theguild/federation-composition`, by the end of
+2026**, and recommend everyone to use the Rust port instead, through
+[`@graphql-hive/federation-composition`](#using-it-from-javascript) from JavaScript or the
+[`hive-federation-composition` crate](#using-it-from-rust) from Rust. The Rust implementation then
+becomes the source of truth, and we maintain one implementation instead of two.
+
+Until then, the TypeScript library remains the reference implementation. Fixes and new federation
 features still land there first, and are ported to Rust through the conformance process described
 above.
 
-Going forward, we are considering deprecating the TypeScript implementation and making the Rust
-implementation the source of truth. Shipping native code to JavaScript users has matured a lot:
-napi-rs makes prebuilt Node.js addons for each platform straightforward, and WebAssembly runs in
-every JavaScript runtime and browser. JavaScript users would keep the same npm package and get the
-faster implementation, and we would maintain one implementation instead of two.
+Shipping native code to JavaScript users has matured a lot, so this should not be a problem for most
+of you: napi-rs makes prebuilt Node.js addons for each platform straightforward, and WebAssembly
+runs in every JavaScript runtime and browser. If you depend on the TypeScript library in a way the
+new package does not cover yet, let us know in
+[`graphql-hive/federation-composition-rs`](https://github.com/graphql-hive/federation-composition-rs/issues).
 
 Everything is open source and MIT licensed:
 
