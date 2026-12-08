@@ -397,8 +397,8 @@ longer than the entries in them.
   their lists. Redis picks from a small sample of keys rather than all of them, so the order is
   close, not exact.
 - **`noeviction`** removes nothing. When Redis is full, writes fail and show up in
-  `hive.router.response_cache.store_failures_total`. Failed writes also count toward
-  [pausing the cache](#when-the-store-fails), so a full Redis can make the cache pause and resume
+  `hive.router.response_cache.store.duration` with `result` set to `error`. Failed writes also count
+  toward [pausing the cache](#when-the-store-fails), so a full Redis can make the cache pause and resume
   again and again. Give Redis enough memory, and watch its memory use.
 - **`allkeys-lru`** and the other `allkeys-*` policies can remove a list while its entries stay.
   Those entries then can't be invalidated anymore.
@@ -671,7 +671,7 @@ Labels are never left out of the header, because a purge by a missing label woul
 CDN's copy. If a label breaks the CDN's rules (too long, a character it doesn't allow, or the
 delimiter), or the labels don't fit the header's size or tag limit, the response is sent as
 `private` and without the header, the same as a tag that can't be built. These responses are counted
-in `hive.router.response_cache.cdn_private_responses_total`.
+in `hive.router.response_cache.cdn.private_responses_total`.
 
 On Akamai, `product:42` makes the response private, because Akamai doesn't allow `:` in tags. Use
 `product-42` instead. A tag with a space, or a response with more than 128 labels, is private there
@@ -699,12 +699,15 @@ guide, and measure with your own traffic.
 
 ## Monitoring
 
-**Metrics.** The router reports lookups by result, stored entries, store failures and duration,
-invalidations, the paused gauge, and the memory store's size and evictions. See
-[Response cache metrics](/docs/router/observability/metrics#response-cache).
+**Metrics.** The router reports lookups and fetches by result, writes by result, store duration and
+failures, private CDN responses, invalidations, the paused gauge, and the memory store's size and
+evictions. See [Response cache metrics](/docs/router/observability/metrics#response-cache).
 
-- Low hit rate? Check `lookups_total` for each subgraph, and `entries_total` to see which responses
-  weren't stored and why.
+- Low hit rate? Check `fetches_total` or `lookups_total` for each subgraph, and `writes_total` to
+  see which responses weren't stored and why. Lots of `writes_total{result="no_lifetime"}` means
+  responses come without a lifetime, usually because the subgraph sends no `Cache-Control`. Send one
+  with `max-age`, send a directive from rule 7 and set `fallback_ttl`, or use `@cacheControl`.
+- Store failures: alert on the count of `store.duration` with `result="error"`.
 - Memory store: if `memory.size` stays at `max_size` and `memory.evictions_total` keeps growing,
   `max_size` is too small.
 - Redis: alert on `hive.router.response_cache.paused` being `1`, and watch Redis's own

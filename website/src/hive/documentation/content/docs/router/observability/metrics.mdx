@@ -1292,8 +1292,16 @@ These labels are shared by cache lookup counters and duration histograms.
 [Response cache](/docs/router/guides/response-caching) metrics show how often fetches are served
 from the cache, why responses aren't stored, and the health of the store.
 
+Labels hold only `supergraph.name`, `subgraph.name` and fixed values. There are no type names, tags
+or operation names, so the number of series grows only with your subgraphs and supergraphs.
+
 <MetricsSection
   labels={[
+    {
+      meaning: "Name of the supergraph that served the request",
+      name: "supergraph.name",
+      typicalValues: ["default", "..."],
+    },
     {
       meaning: "Subgraph the fetch went to",
       name: "subgraph.name",
@@ -1310,46 +1318,47 @@ from the cache, why responses aren't stored, and the health of the store.
       typicalValues: ["read", "write"],
     },
     {
+      meaning: "Why a response was sent as private",
+      name: "response_cache.reason",
+      typicalValues: ["unbuilt_tag", "header_limit"],
+    },
+    {
       meaning: "Outcome",
       name: "result",
       notes:
-        "Lookups: hit, miss, bypass. Entries: stored, too_large, too_old, failed, unmatched_tags. Invalidation: removed, invalid, unauthorized, failed",
-      typicalValues: ["hit", "miss", "stored", "removed"],
-    },
-    {
-      meaning: "Kind of invalidation",
-      name: "response_cache.invalidation_kind",
-      typicalValues: ["subgraph", "type", "cache_tag", "entity", "scope"],
+        "Lookups: hit, miss, bypass. Fetches: hit, partial_hit, miss, bypass. Writes: stored, failed, too_large, too_old, unmatched_tags, bypass, no_lifetime, no_store, set_cookie, error_status, errors, expired, vary, private_without_scope. Store: ok, error. Invalidation: removed, invalid, unauthorized, failed",
+      typicalValues: ["hit", "miss", "stored", "ok"],
     },
   ]}
   metrics={[
     {
       description:
         "Cache lookups, one per root fetch or entity: hit, miss, or bypass when the client sent no-cache.",
-      labels: ["subgraph.name", "response_cache.fetch_kind", "result"],
+      labels: ["supergraph.name", "subgraph.name", "response_cache.fetch_kind", "result"],
       name: "hive.router.response_cache.lookups_total",
       type: "Counter",
       unit: "{entry}",
     },
     {
       description:
-        "Entries the router tried to store, by result: stored, or why not.",
-      labels: ["subgraph.name", "result"],
-      name: "hive.router.response_cache.entries_total",
+        "Subgraph fetches through the cache: hit when every lookup hit, partial_hit when only some entities hit and the rest went to the subgraph, miss, or bypass.",
+      labels: ["supergraph.name", "subgraph.name", "response_cache.fetch_kind", "result"],
+      name: "hive.router.response_cache.fetches_total",
+      type: "Counter",
+      unit: "{fetch}",
+    },
+    {
+      description:
+        "Entries of fetched subgraph responses, by result: stored, or why not.",
+      labels: ["supergraph.name", "subgraph.name", "result"],
+      name: "hive.router.response_cache.writes_total",
       type: "Counter",
       unit: "{entry}",
     },
     {
-      description: "Store reads and writes that failed or timed out.",
-      labels: ["subgraph.name", "response_cache.operation"],
-      name: "hive.router.response_cache.store_failures_total",
-      type: "Counter",
-      unit: "{failure}",
-    },
-    {
       description:
-        "Duration of store reads and writes, failed ones included. A read is one batch of keys, a write one batch of entries.",
-      labels: ["subgraph.name", "response_cache.operation"],
+        "Duration of store reads and writes: ok, or error when it failed or timed out. A read is one batch of keys, a write one batch of entries. All subgraphs share one store.",
+      labels: ["response_cache.operation", "result"],
       name: "hive.router.response_cache.store.duration",
       type: "Histogram",
       unit: "Seconds",
@@ -1376,8 +1385,9 @@ from the cache, why responses aren't stored, and the health of the store.
     },
     {
       description:
-        "Responses sent as private because the CDN cache tag header couldn't list all their labels: a tag couldn't be built, or a label breaks the CDN's rules or limits.",
-      name: "hive.router.response_cache.cdn_private_responses_total",
+        "Responses sent as private because the CDN cache tag header couldn't list all their labels: a cache tag couldn't be built (unbuilt_tag), or a label breaks the CDN's rules or the header's limits (header_limit).",
+      labels: ["supergraph.name", "response_cache.reason"],
+      name: "hive.router.response_cache.cdn.private_responses_total",
       type: "Counter",
       unit: "{response}",
     },
@@ -1387,13 +1397,6 @@ from the cache, why responses aren't stored, and the health of the store.
       name: "hive.router.response_cache.invalidation.duration",
       type: "Histogram",
       unit: "Seconds",
-    },
-    {
-      description: "Tags the invalidation endpoint removed entries by, by kind.",
-      labels: ["response_cache.invalidation_kind"],
-      name: "hive.router.response_cache.invalidation.tags_total",
-      type: "Counter",
-      unit: "{tag}",
     },
     {
       description: "Entries the invalidation endpoint removed.",
@@ -1456,8 +1459,10 @@ and miss latency per cache kind.
 
 ### Monitor the response cache
 
-Track the hit rate per subgraph from `hive.router.response_cache.lookups_total`, split by `result`.
-`hive.router.response_cache.entries_total` says why responses aren't stored. Alert on
+Track the hit rate per subgraph from `hive.router.response_cache.fetches_total` (per subgraph
+request) or `hive.router.response_cache.lookups_total` (per entity), split by `result`.
+`hive.router.response_cache.writes_total` says why responses aren't stored. Alert on store failures
+with the count of `hive.router.response_cache.store.duration` where `result` is `error`, and on
 `hive.router.response_cache.paused` being `1`: the cache is off until Redis answers again.
 
 ### Monitor GraphQL errors over time
