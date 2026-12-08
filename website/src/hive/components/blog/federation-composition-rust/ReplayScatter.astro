@@ -58,10 +58,10 @@ const fixturePoints = fixtures.map(f => ({
   </figcaption>
   <div class="replay-chart-legend">
     <span>
-      <i class="dot" style="background: var(--replay-rust)"></i>Production graph version
+      <i class="dot rust"></i>Production graph version
     </span>
     <span>
-      <i class="dot" style="background: var(--replay-ts)"></i>Benchmark fixture
+      <i class="dot ts"></i>Benchmark fixture
     </span>
   </div>
   <div
@@ -144,8 +144,8 @@ const fixturePoints = fixtures.map(f => ({
   </svg>
   <div data-tooltip hidden></div>
   <p class="replay-chart-caption">
-    One blue dot per production graph version ({versions.length} in total), median of at least 5
-    runs each. A graph version is a set of subgraphs that compose to a supergraph. The orange dots
+    One periwinkle dot per production graph version ({versions.length} in total), median of at least
+    5 runs each. A graph version is a set of subgraphs that compose to a supergraph. The amber dots
     are the benchmark fixtures from the tables above (Rust as the Node.js addon). The further a dot
     is below the diagonal, the bigger the speedup. Both axes are logarithmic.
   </p>
@@ -160,16 +160,6 @@ const fixturePoints = fixtures.map(f => ({
 
   /* 5× and 10× get their own colors (distinct from the Rust/TypeScript dots) so the bands are
      easy to tell apart. */
-  .replay-scatter {
-    --replay-guide-5: #16a34a;
-    --replay-guide-10: #9333ea;
-  }
-
-  :global(.dark) .replay-scatter {
-    --replay-guide-5: #4ade80;
-    --replay-guide-10: #c084fc;
-  }
-
   .replay-scatter line.guide-5,
   .replay-scatter line.guide-10 {
     stroke-width: 1.5;
@@ -199,10 +189,11 @@ const fixturePoints = fixtures.map(f => ({
 
   .replay-scatter .points circle,
   .replay-scatter .points-dim circle {
+    /* Solid dots without an outline: with ~1500 overlapping points, outlines turn into noise. */
     fill: var(--replay-rust);
-    fill-opacity: 0.5;
+    fill-opacity: var(--replay-dot-opacity);
     stroke: var(--color-fd-card);
-    stroke-width: 1;
+    stroke-width: 0.75;
   }
 
   .replay-scatter[data-active] .points circle {
@@ -234,9 +225,9 @@ const fixturePoints = fixtures.map(f => ({
   }
 
   .replay-scatter .fixtures circle {
-    fill: var(--replay-ts);
-    stroke: var(--color-fd-card);
-    stroke-width: 1.5;
+    fill: var(--replay-ts-fill);
+    stroke: var(--replay-ts-stroke);
+    stroke-width: 2;
   }
 
   .replay-scatter .fixtures text {
@@ -250,6 +241,11 @@ const fixturePoints = fixtures.map(f => ({
 
   .replay-scatter .replay-chart-legend .dot {
     border-radius: 999px;
+  }
+
+  .replay-scatter .replay-chart-legend .dot.rust {
+    border: 0;
+    background: var(--replay-rust);
   }
 
   .replay-scatter .focus {

@@ -1,7 +1,17 @@
-/* Shared styles of the production replay charts. Colors follow the site theme (light/dark). */
+/* Shared styles of the production replay charts. Colors follow the site theme (light/dark) and
+   come from the Hive palette: Rust is borage (periwinkle), TypeScript is honey, the 5× and 10×
+   guides are bluebell and heather. Bars and dots are a light fill with a darker outline; the plain
+   color (`--replay-rust`, `--replay-ts`) is for text, legend chips and lines. */
 .replay-chart {
-  --replay-rust: #257de0;
-  --replay-ts: #f47230;
+  --replay-rust: #5255b6; /* borage-600 */
+  --replay-rust-fill: #b5beff; /* borage-200 */
+  --replay-rust-stroke: #5255b6; /* borage-600 */
+  --replay-dot-opacity: 0.5;
+  --replay-ts: #b66d00; /* honey-500 */
+  --replay-ts-fill: #f5d6ae; /* honey-150 */
+  --replay-ts-stroke: #b66d00; /* honey-500 */
+  --replay-guide-5: #0071a2; /* bluebell-600 */
+  --replay-guide-10: #98397e; /* heather-600 */
   --replay-grid: color-mix(in oklab, var(--color-fd-border) 55%, transparent);
   --replay-text: var(--color-fd-muted-foreground);
 
@@ -14,8 +24,15 @@
 }
 
 .dark .replay-chart {
-  --replay-rust: #4b9cf2;
-  --replay-ts: #ef7d42;
+  --replay-rust: #a5afff; /* borage-300 */
+  --replay-rust-fill: #5255b6; /* borage-600 */
+  --replay-rust-stroke: #a5afff; /* borage-300 */
+  --replay-dot-opacity: 0.65;
+  --replay-ts: #e7aa5b; /* honey-300 */
+  --replay-ts-fill: #5a3808; /* honey-800 */
+  --replay-ts-stroke: #e7aa5b; /* honey-300 */
+  --replay-guide-5: #51c7f1; /* bluebell-300 */
+  --replay-guide-10: #eb98cf; /* heather-300 */
 }
 
 .replay-chart svg {
@@ -65,6 +82,17 @@
   margin-right: 0.35rem;
   border-radius: 2px;
   vertical-align: -1px;
+}
+
+/* Legend chip matching the outlined bars and dots. */
+.replay-chart-legend i.rust {
+  border: 1px solid var(--replay-rust-stroke);
+  background: var(--replay-rust-fill);
+}
+
+.replay-chart-legend i.ts {
+  border: 1px solid var(--replay-ts-stroke);
+  background: var(--replay-ts-fill);
 }
 
 .replay-chart [data-tooltip] {
