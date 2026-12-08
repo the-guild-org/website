@@ -489,6 +489,22 @@ For you, this means faster schema checks and publishes, especially for large fed
 change in the supergraph you get. If you self-host Hive Console, you get the same improvement with
 the next release, and the schema service needs less memory to do the same work.
 
+### Composition is no longer the bottleneck
+
+Composition is only one step of a schema check or publish. Before it, Hive Console loads the SDLs of
+all subgraphs and passes them between services. After it, the new schema is diffed against the
+previous version and linted, and the result is turned into the changelog and check results you see.
+
+```mermaid
+flowchart LR
+  A[Load subgraph SDLs] --> B[Pass SDLs between services] --> C[Compose] --> D[Diff] --> E[Lint] --> F[Changelog & check result]
+  style C stroke-dasharray: 5 5
+```
+
+With the Rust port, composition is no longer the slowest of these steps. Loading, transferring,
+diffing and linting the schemas now take most of the time, and these are the parts we are looking
+into next.
+
 ## What is next
 
 We will **deprecate the TypeScript library, `@theguild/federation-composition`, by the end of
