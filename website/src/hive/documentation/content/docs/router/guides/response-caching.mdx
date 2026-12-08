@@ -155,7 +155,7 @@ response_cache:
   cache_control_directive: true
 ```
 
-With `true`, the router reads `@cacheControl(maxAge:, scope:)`. Composition removes `@cacheControl`
+With `true`, the router reads `@cacheControl(maxAge:, scope:, inheritMaxAge:)`. Composition removes `@cacheControl`
 unless the subgraph keeps it with `@composeDirective`:
 
 ```graphql
@@ -169,7 +169,11 @@ enum CacheControlScope {
   PRIVATE
 }
 
-directive @cacheControl(maxAge: Int, scope: CacheControlScope) on FIELD_DEFINITION | OBJECT
+directive @cacheControl(
+  maxAge: Int
+  scope: CacheControlScope
+  inheritMaxAge: Boolean
+) on FIELD_DEFINITION | OBJECT | INTERFACE | UNION
 
 type Product @key(fields: "id") @cacheControl(maxAge: 300) {
   id: ID!
@@ -191,8 +195,39 @@ How the router picks the lifetime:
 - **The header can still say no.** With `no-store`, `no-cache`, a non-2xx status or a `Vary` outside
   `key_headers`, the response isn't stored, whatever the directive says.
 - **`scope: PRIVATE`** works like `Cache-Control: private`.
-- **`maxAge: 0`** means not stored. A field or type without the directive doesn't limit the
-  lifetime. `inheritMaxAge` is ignored.
+- **`maxAge: 0`** means not stored, even when the header has a lifetime.
+
+Every root field, and every field that returns an object, interface or union, needs a `maxAge`, on
+the field or on the type it returns. Without one, the fetch isn't stored. Data nobody gave a
+lifetime isn't cached under the lifetime of something else in the query.
+
+- **`inheritMaxAge: true`**, on the field or on the type it returns, makes the field take its
+  parent's lifetime instead. A `maxAge` next to it is ignored. Root fields have no parent, so they
+  always need a `maxAge`.
+- **Fields returning scalars or enums** always take their parent's lifetime.
+- **Entity types need a `maxAge`.** In an entity fetch there's nothing above the entity to inherit
+  from. Each entity type in a fetch is judged on its own, so entities of other types in the same
+  fetch are still cached.
+
+For example, with this schema, `{ storeHours { openingTimes { day } } }` isn't cached, because
+neither `openingTimes` nor `OpeningTime` has a `maxAge`:
+
+```graphql
+type Query {
+  storeHours: StoreHours @cacheControl(maxAge: 3600)
+}
+
+type StoreHours {
+  openingTimes: [OpeningTime]
+}
+
+type OpeningTime {
+  day: String
+}
+```
+
+Add `@cacheControl(inheritMaxAge: true)` to `openingTimes`, or to `OpeningTime`, and the query is
+cached for 3600 seconds.
 
 If the supergraph doesn't define the directive with the configured arguments, the router rejects the
 supergraph with an error. To use other names, use the object form:
@@ -203,6 +238,7 @@ response_cache:
     name: cache # without @
     max_age_argument: ttl
     scope_argument: visibility # optional
+    inherit_max_age_argument: inherit # optional
 ```
 
 ## Cache keys
