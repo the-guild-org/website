@@ -1,11 +1,11 @@
 /**
- * Production schema replay: every schema version of the anonymized Hive Cloud export, composed
+ * Production schema replay: every graph version of the anonymized Hive Cloud export, composed
  * with @theguild/federation-composition 0.28.0 (TypeScript) and the Rust port as a Node-API addon.
  * Median of at least 5 runs per version, SDL strings to supergraph SDL. Node.js 26.13.1, darwin-arm64.
  * Project and version identifiers are intentionally left out.
  */
 
-/** One row per schema version: [TypeScript ms, Rust ms, number of subgraphs]. */
+/** One row per graph version: [TypeScript ms, Rust ms, number of subgraphs]. */
 export const versions: ReadonlyArray<readonly [ts: number, rust: number, subgraphs: number]> = [
   [25.27, 2.942, 1],
   [9.519, 0.945, 2],

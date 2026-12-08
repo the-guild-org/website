@@ -171,8 +171,9 @@ In addition to the test suite, the port is compared with the TypeScript library 
 - **Every composition from the test suite.** We record every composition the TypeScript test suite
   performs, together with its output: 3,714 cases, about half of them failing on purpose. The Rust
   output must be identical for each one. All 3,714 match.
-- **Real-world schemas from Hive Cloud.** We replayed 1,553 schema versions from 592 Hive Cloud
-  projects, taken from an anonymized export of production, with both implementations. All 1,553
+- **Real-world schemas from Hive Cloud.** We replayed 1,553 graph versions (a graph version is a
+  set of subgraphs that compose to a supergraph) from 592 Hive Cloud projects, taken from an
+  anonymized export of production, with both implementations. All 1,553
   results are identical: 1,495 versions compose to byte-identical supergraph and public SDL, and the
   remaining 58 fail with the same errors in the same order (see
   [real-world schemas](#real-world-schemas-from-hive-cloud) below for the timings).
@@ -239,7 +240,7 @@ Measured as the peak RSS of the whole process, TypeScript peaks at 5,675 MB for 
 ### Real-world schemas from Hive Cloud
 
 Fixtures only tell part of the story, so we also measured the schemas our users actually compose. We
-took an anonymized export of 1,553 schema versions from 592 Hive Cloud projects and composed every
+took an anonymized export of 1,553 graph versions from 592 Hive Cloud projects and composed every
 version with the TypeScript library (v0.28.0) and with the Rust port as a Node.js addon, the variant
 Hive Console runs. Each composition starts from the subgraph SDLs and returns the supergraph SDL,
 and each time is the median of at least 5 runs, measured on Apple Silicon with Node.js 26.13.1.
@@ -254,6 +255,12 @@ and each time is the median of at least 5 runs, measured on Apple Silicon with N
 Every single version is faster with Rust: the median version is 7.4x faster, the slowest case still
 4.3x, and the fastest 24.7x. Hover over a dot to see the version behind it, or pick a subgraph count
 to highlight those versions.
+
+<Callout type="info">
+
+A **graph version** is a set of subgraphs that compose to a supergraph.
+
+</Callout>
 
 <ReplayScatter />
 
