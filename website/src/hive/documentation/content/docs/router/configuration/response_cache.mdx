@@ -43,39 +43,6 @@ doesn't stop someone who skips the cache on purpose with new variables or querie
 or persisted documents for that. See
 [Client `Cache-Control`](/docs/router/guides/response-caching#client-cache-control).
 
-### `cache_control_directive`
-
-- **Type:** `boolean` or `object`
-- **Default:** off
-
-Reads lifetimes from a `@cacheControl` directive in the supergraph, so each type and field can have
-its own, in addition to the subgraph's `Cache-Control`. `true` reads
-`@cacheControl(maxAge:, scope:, inheritMaxAge:)`. The object form sets other names:
-
-| Field              | Default        | Description                                                |
-| ------------------ | -------------- | ---------------------------------------------------------- |
-| `name`             | `cacheControl` | The directive name, without `@`.                           |
-| `max_age_argument` | `maxAge`       | The `Int` argument with the lifetime in seconds.           |
-| `scope_argument`   | not read       | The enum argument where `PRIVATE` makes the entry private. |
-| `inherit_max_age_argument` | not read | The `Boolean` argument where `true` makes a field take its parent's lifetime. |
-
-```yaml title="router.config.yaml"
-response_cache:
-  cache_control_directive:
-    name: cacheControl
-    max_age_argument: maxAge
-    scope_argument: scope
-    inherit_max_age_argument: inheritMaxAge
-```
-
-A root field, or a field returning an object, interface or union, with no `maxAge` on it or its type
-makes its fetch uncacheable, unless it or its type sets `inheritMaxAge: true`. So does an entity type
-with no `maxAge`.
-
-Subgraphs must keep the directive with `@composeDirective`, or composition removes it. If the
-supergraph doesn't define it with the configured arguments, the router rejects the supergraph. See
-[`@cacheControl` in the supergraph](/docs/router/guides/response-caching#cachecontrol-in-the-supergraph).
-
 ### `debug_header`
 
 - **Type:** `boolean`
@@ -125,7 +92,30 @@ Caches the subgraph's responses.
 How long to keep a response whose `Cache-Control` has no `max-age` or `s-maxage`, but still says it
 can be cached, with `public`, `private`, `must-revalidate`, `proxy-revalidate`, `stale-if-error` or
 `stale-while-revalidate`. It doesn't apply to a response without `Cache-Control`: such a response is
-never stored, unless [`@cacheControl`](#cache_control_directive) gives it a lifetime.
+never stored, unless [`@cacheControl`](/docs/router/guides/response-caching#cachecontrol-in-the-supergraph)
+gives it a lifetime.
+
+#### `cache_control`
+
+- **Type:** `object` with `missing_max_age`
+- **Default:** `missing_max_age: zero`
+
+How [`@cacheControl`](/docs/router/guides/response-caching#cachecontrol-in-the-supergraph) hints
+are read for the subgraph. Only applies to subgraphs that use `@cacheControl`.
+
+| Field             | Default | Description                                                                                                                                                                                                         |
+| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `missing_max_age` | `zero`  | `zero`: a root field, a field returning an object, interface or union, or an entity type with no `maxAge` counts as `0`, so it isn't cached. `unlimited`: a missing `maxAge` adds no limit, the field above or the header decides. |
+
+```yaml title="router.config.yaml"
+response_cache:
+  subgraphs:
+    products:
+      cache_control:
+        missing_max_age: unlimited
+```
+
+See [`missing_max_age`](/docs/router/guides/response-caching#missing_max_age).
 
 #### `scope`
 

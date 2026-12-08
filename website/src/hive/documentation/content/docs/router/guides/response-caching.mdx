@@ -146,24 +146,41 @@ Cached entities of that fetch are still served.
 ### `@cacheControl` in the supergraph
 
 A `Cache-Control` header gives one lifetime for the whole subgraph response, so all entities of one
-fetch get the same lifetime. To give each type or field its own lifetime, turn on
-[`cache_control_directive`](/docs/router/configuration/response_cache#cache_control_directive):
+fetch get the same lifetime. With `@cacheControl` in a subgraph schema, each type and field can have
+its own.
 
-```yaml title="router.config.yaml"
-response_cache:
-  enabled: true
-  cache_control_directive: true
-```
+<Callout type="warning">
+  The router reads `@cacheControl` only from a supergraph built by Hive's composition. A supergraph
+  built any other way doesn't link the cache control spec. If it has a plain `@cacheControl`, the
+  router ignores it, and every subgraph is cached by its `Cache-Control` header alone.
+</Callout>
 
-With `true`, the router reads `@cacheControl(maxAge:, scope:, inheritMaxAge:)`. Composition removes `@cacheControl`
-unless the subgraph keeps it with `@composeDirective`:
+Hive's composition:
+
+- adds `@link(url: "https://specs.graphql-hive.com/cacheControl/v0.1", for: EXECUTION)` to the
+  supergraph, only when at least one subgraph uses `@cacheControl`. A supergraph that doesn't use it
+  stays the same.
+- turns every use into
+  `@join__directive(graphs: [...], name: "hive__cacheControl", args: {...})`, so each hint stays tied
+  to the subgraph that wrote it.
+- never puts a plain `@cacheControl` in the supergraph.
+
+If the supergraph links a version of the spec the router doesn't know, the router refuses the
+supergraph. On a reload, it keeps the one it already has.
+
+#### In the subgraphs
+
+Subgraphs need Federation v2.8 or later, and import `@cacheControl` from the Hive link:
 
 ```graphql
 extend schema
-  @link(url: "https://specs.apollo.dev/federation/v2.5", import: ["@key", "@composeDirective"])
-  @link(url: "https://myspecs.dev/cache/v1.0", import: ["@cacheControl"])
-  @composeDirective(name: "@cacheControl")
+  @link(url: "https://specs.apollo.dev/federation/v2.8", import: ["@key"])
+  @link(url: "https://specs.graphql-hive.com/hive/v1.0", import: ["@cacheControl"])
+```
 
+You don't need to declare the directive, composition provides it:
+
+```graphql
 enum CacheControlScope {
   PUBLIC
   PRIVATE
@@ -174,72 +191,184 @@ directive @cacheControl(
   scope: CacheControlScope
   inheritMaxAge: Boolean
 ) on FIELD_DEFINITION | OBJECT | INTERFACE | UNION
+```
 
-type Product @key(fields: "id") @cacheControl(maxAge: 300) {
+- `maxAge` is the lifetime in seconds. `0` means not cached.
+- `scope: PRIVATE` works like `Cache-Control: private`: the data is cached per
+  [scope](#private-responses-and-scopes), or not at all.
+- `inheritMaxAge: true` makes a field, or fields returning the type, take the lifetime of the field
+  above. A `maxAge` next to it is ignored.
+
+The import can be renamed, like `import: [{ name: "@cacheControl", as: "@cache" }]`. A subgraph that
+keeps its own definition can pass it on with `@composeDirective(name: "@cacheControl")` instead, as
+long as the definition matches the one above.
+
+If your subgraph server already turns `@cacheControl` into a `Cache-Control` header, keep it. The
+router's lifetime is never longer than the header's.
+
+#### Hints are per subgraph
+
+A hint only applies to fetches sent to the subgraph that wrote it, so two subgraphs can give the
+same type different lifetimes. A subgraph with no hints at all is cached by its `Cache-Control`
+header alone.
+
+Subgraph A:
+
+```graphql
+type User @key(fields: "id") @cacheControl(maxAge: 30) {
   id: ID!
-  name: String!
-  stock: Int! @cacheControl(maxAge: 10)
+  name: String
+  email: String @cacheControl(scope: PRIVATE)
 }
 ```
 
-How the router picks the lifetime:
+Subgraph B:
 
-- **Entity fetches.** Each entity gets the smallest `maxAge` found on its type, on the fields the
-  fetch asks for, and on the types those fields return. So entities of one fetch can get different
-  lifetimes.
-- **Root fetches.** The smallest `maxAge` found on the fields the fetch asks for, at any depth, and
-  on the types they return.
-- **If the header has a lifetime too,** the smaller one wins.
-- **If it doesn't,** the directive alone is enough to store the response, even with no
-  `Cache-Control` header at all.
-- **The header can still say no.** With `no-store`, `no-cache`, a non-2xx status or a `Vary` outside
-  `key_headers`, the response isn't stored, whatever the directive says.
-- **`scope: PRIVATE`** works like `Cache-Control: private`.
-- **`maxAge: 0`** means not stored, even when the header has a lifetime.
+```graphql
+type User @key(fields: "id") @cacheControl(maxAge: 30) {
+  id: ID!
+  name: String @shareable
+  friends: [User] @cacheControl(inheritMaxAge: true)
+}
+```
 
-Every root field, and every field that returns an object, interface or union, needs a `maxAge`, on
-the field or on the type it returns. Without one, the fetch isn't stored. Data nobody gave a
-lifetime isn't cached under the lifetime of something else in the query.
+Subgraph C:
 
-- **`inheritMaxAge: true`**, on the field or on the type it returns, makes the field take its
-  parent's lifetime instead. A `maxAge` next to it is ignored. Root fields have no parent, so they
-  always need a `maxAge`.
-- **Fields returning scalars or enums** always take their parent's lifetime.
-- **Entity types need a `maxAge`.** In an entity fetch there's nothing above the entity to inherit
-  from. Each entity type in a fetch is judged on its own, so entities of other types in the same
-  fetch are still cached.
+```graphql
+type User @key(fields: "id") @cacheControl(maxAge: 60, scope: PRIVATE) {
+  id: ID!
+  plan: Plan
+}
 
-For example, with this schema, `{ storeHours { openingTimes { day } } }` isn't cached, because
-neither `openingTimes` nor `OpeningTime` has a `maxAge`:
+type Plan {
+  tier: String
+}
+```
+
+The supergraph Hive's composition produces:
+
+```graphql
+type User
+  @join__type(graph: A, key: "id")
+  @join__type(graph: B, key: "id")
+  @join__type(graph: C, key: "id")
+  @join__directive(graphs: [A, B], name: "hive__cacheControl", args: { maxAge: 30 })
+  @join__directive(graphs: [C], name: "hive__cacheControl", args: { maxAge: 60, scope: PRIVATE }) {
+  id: ID!
+  name: String @join__field(graph: A) @join__field(graph: B)
+  email: String
+    @join__field(graph: A)
+    @join__directive(graphs: [A], name: "hive__cacheControl", args: { scope: PRIVATE })
+  friends: [User]
+    @join__field(graph: B)
+    @join__directive(graphs: [B], name: "hive__cacheControl", args: { inheritMaxAge: true })
+  plan: Plan @join__field(graph: C)
+}
+```
+
+| Fetch                            | Lifetime                                                                   |
+| -------------------------------- | -------------------------------------------------------------------------- |
+| `User { name }` from A or B      | 30                                                                         |
+| `User { email }` from A          | 30, private                                                                |
+| `User { friends { id } }` from B | 30: `User` says 30 in B, so the `inheritMaxAge` on `friends` doesn't count |
+| `User { plan { tier } }` from C  | 0: `plan` returns `Plan`, which has no hint in C                           |
+| `User { id }` from C             | 60, private                                                                |
+
+#### How the router picks the lifetime
+
+These rules only apply to subgraphs that use `@cacheControl`.
+
+- **Field and type.** A field's own `maxAge` and `scope` win over its return type's. Anything the
+  field leaves out comes from the type. So a field's `scope: PUBLIC` beats its type's `PRIVATE`, and
+  a field's `inheritMaxAge` only counts when its return type has no `maxAge`.
+- **Missing `maxAge`.** A root field, a field returning an object, interface or union, or an entity
+  type with no `maxAge` counts as `0`, so it isn't cached. Unless the field or its type says
+  `inheritMaxAge: true`. Fields returning scalars or enums take their parent's lifetime.
+  [`missing_max_age`](#missing_max_age) changes this.
+- **Fragments.** A fragment's type condition, like `... on Book`, adds that type's hint.
+- **The whole fetch** gets the lowest `maxAge` of everything it selects, and is private if anything
+  is `PRIVATE`. The client's response gets the lowest lifetime of everything in it.
+- **Entities.** Each entity is judged by its own `__typename`, so one type at `0` doesn't stop other
+  types in the same fetch from being cached. An interface carries its implementations' hints
+  (composition adds them), but an entity fetched through an interface gets its concrete type's hint.
+- **With the header.** A hint is stored for the lower of it and the `Cache-Control` lifetime. A hint
+  alone is enough to store the response, even with no `Cache-Control` header. `PRIVATE` acts like
+  `private`. The header can still say no: with `no-store`, `no-cache`, errors, `Set-Cookie` or a
+  `Vary` outside `key_headers`, the response isn't stored.
+
+#### `missing_max_age`
+
+What a missing `maxAge` means, per subgraph:
+
+```yaml title="router.config.yaml"
+response_cache:
+  enabled: true
+  subgraphs:
+    all:
+      cache_control:
+        missing_max_age: zero # default
+    products:
+      cache_control:
+        missing_max_age: unlimited
+```
+
+- `zero` is the rule above: a missing `maxAge` counts as `0` where it matters.
+- `unlimited` means a missing `maxAge` never limits anything. The field above, or the subgraph's
+  `Cache-Control` header, decides. That covers root fields and entity types too.
+
+It only applies to subgraphs that use `@cacheControl`. With these hints in one subgraph:
 
 ```graphql
 type Query {
+  products: [Product] @cacheControl(maxAge: 60)
   storeHours: StoreHours @cacheControl(maxAge: 3600)
+  version: String
+}
+
+type Product @key(fields: "upc") @cacheControl(maxAge: 30) {
+  upc: String!
+  name: String
+  price: Int @cacheControl(maxAge: 10)
+  seller: Seller
+  reviews: [Review] @cacheControl(inheritMaxAge: true)
+}
+
+type Seller @key(fields: "id") {
+  id: ID!
+  name: String
+}
+
+type Review {
+  body: String
 }
 
 type StoreHours {
   openingTimes: [OpeningTime]
+  holidays: Holidays
 }
 
 type OpeningTime {
   day: String
 }
+
+type Holidays @cacheControl(inheritMaxAge: true) {
+  dates: [String]
+}
 ```
 
-Add `@cacheControl(inheritMaxAge: true)` to `openingTimes`, or to `OpeningTime`, and the query is
-cached for 3600 seconds.
+| Fetch                                                   | `zero`              | `unlimited`                |
+| ------------------------------------------------------- | ------------------- | -------------------------- |
+| `{ products { upc name } }`                             | 60                  | 60                         |
+| `{ products { upc price } }`                            | 10                  | 10                         |
+| `{ products { seller { name } } }`                      | 0                   | 60                         |
+| `{ products { reviews { body } } }`                     | 60                  | 60                         |
+| `{ version }`                                           | 0                   | header                     |
+| `{ storeHours { openingTimes { day } } }`               | 0                   | 3600                       |
+| `{ storeHours { holidays { dates } } }`                 | 3600                | 3600                       |
+| `_entities` with `Product { name }` and `Seller { name }` | Product 30, Seller 0 | Product 30, Seller: header |
 
-If the supergraph doesn't define the directive with the configured arguments, the router rejects the
-supergraph with an error. To use other names, use the object form:
-
-```yaml title="router.config.yaml"
-response_cache:
-  cache_control_directive:
-    name: cache # without @
-    max_age_argument: ttl
-    scope_argument: visibility # optional
-    inherit_max_age_argument: inherit # optional
-```
+The first row is 60, not `Product`'s 30, because the `maxAge` on the `products` field wins over its
+type's. In `_entities` there's no field above, so `Product`'s own 30 applies.
 
 ## Cache keys
 
