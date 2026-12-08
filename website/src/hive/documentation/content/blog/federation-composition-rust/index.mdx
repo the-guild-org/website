@@ -1,0 +1,537 @@
+---
+title: "Federation composition in Rust: up to 40x faster with 20x less memory"
+tags: [graphql-hive, graphql, graphql-federation, rust, webassembly, performance, nodejs]
+authors: [kamil, laurin]
+date: 2026-12-08
+description:
+  "@theguild/federation-composition now has a Rust port, donated to us by Ran Magen. It produces
+  byte-identical supergraphs, composes up to 40x faster with 20x less memory, and ships to npm as a native Node-API addon
+  with a WebAssembly fallback."
+---
+
+import { Callout } from "@hive/design-system/hive-components/callout";
+
+import { CallToActionTeaser } from "#components/call-to-action-teaser";
+import {
+  ReplayScatter,
+  ReplaySpeedupHistogram,
+  ReplaySubgraphBars,
+} from "#components/blog/federation-composition-rust";
+
+Hive Console composes the supergraph on every schema check and every schema publish. In the last 30
+days, Hive Cloud ran **1,543,272 schema compositions**, more than 51,000 a day. We expect that number to keep growing, with more
+companies adopting GraphQL federation and coding agents running schema checks far more often than
+humans do.
+
+Most of these compositions run on
+[`@theguild/federation-composition`](https://github.com/graphql-hive/federation-composition), our
+open-source, MIT-licensed composition library written in TypeScript. It is already 2.3–4.1x faster
+than Apollo's `@apollo/composition`, but for large graphs it is not fast enough.
+
+Now it has a Rust port, donated to The Guild by [Ran Magen](https://github.com/Enrico2) of
+[Lemonberry Labs](https://github.com/lemonberrylabs). In this post we talk about why we wanted
+composition in Rust, how the port came to be, how we know it behaves exactly like the TypeScript,
+and what it gives you in numbers.
+
+
+## TL;DR
+
+- Our federation composition library now has a Rust port, donated by
+  [Ran Magen](https://github.com/Enrico2):
+  **[`graphql-hive/federation-composition-rs`](https://github.com/graphql-hive/federation-composition-rs)**,
+  MIT licensed.
+- It produces the **same supergraph SDL, byte for byte, and the same errors** as the TypeScript
+  library. All 1,553 real-world graph versions we replayed from Hive Cloud match.
+- It composes **up to 40x faster with 20x less memory** on our benchmarks, and a median **7.4x
+  faster** on real-world graphs.
+- Use it [from JavaScript](#using-it-from-javascript) as
+  `@graphql-hive/federation-composition` on npm (native Node.js addon with a WebAssembly fallback),
+  or [from Rust](#using-it-from-rust) as the `hive-federation-composition` crate.
+- Together with [Hive Router](/router), it completes a federation toolchain that is fully in Rust
+  and fully MIT licensed.
+- We will **deprecate the TypeScript library, `@theguild/federation-composition`, by the end of
+  2026** and recommend switching to the Rust port ([what is next](#what-is-next)).
+
+## Why we did it
+
+### Composition time grows with your graph
+
+When we started building the library, a federated graph with a dozen subgraphs was a big one.
+Today, we have users with **more than 200 subgraphs**, many of them large and complex, with
+thousands of types, entities shared between dozens of subgraphs, and heavy use of `@key`,
+`@requires`, `@provides` and `@override`.
+
+Composition does not scale linearly with that. The most expensive part is the satisfiability check:
+for every field in the supergraph, it walks the graph of subgraphs to verify that a query planner can
+reach it. More subgraphs and more shared entities mean more paths to explore.
+
+For the largest graphs we know of, this adds up to seconds per composition.
+A slow schema check
+means a slow CI pipeline for every team that touches the graph.
+
+
+### Resource consumption
+
+Composition in JavaScript is also memory-hungry. Every subgraph is parsed into a graphql-js AST, and
+composition builds several intermediate representations on top of it, all of them as small
+JavaScript objects on the V8 heap.
+
+For example, `edge0` from
+[`big-federated-graphs`](https://github.com/fotoetienne/big-federated-graphs) is the federated graph
+of one of the big Fortune 500 companies. It has 745 subgraphs and a 31.8 MB supergraph. The
+TypeScript implementation needs about **5.3 GB of heap and 4.5 minutes** to compose it.
+
+On top of that, composition is synchronous CPU work. While Node.js composes a large supergraph, the
+event loop is blocked, and the garbage collector has to deal with millions of short-lived objects.
+Every millisecond and every megabyte we spend there is capacity we have to provision and pay for,
+whether you use Hive Cloud or self-host Hive Console.
+
+As a company, one of our goals is to run our infrastructure efficiently and to save costs wherever
+we can. That is what keeps The Guild sustainable, and what lets us keep building open-source tools
+for the long term.
+
+### Speed
+
+Faster composition has several practical effects:
+
+- Schema checks give feedback faster, so the loop between "I changed my subgraph" and "this would
+  break the supergraph" gets shorter.
+- Composition queues are processed faster. When many schema checks and publishes come in at the
+  same time, for example from CI pipelines across many teams, they wait less before they are
+  composed.
+- We need fewer composition workers and services deployed to handle the same load, which brings us
+  back to cost.
+
+### An MIT federation toolchain fully in Rust
+
+Not everyone who uses our federation tooling uses Hive Console. We regularly talk to teams who want
+to move off Apollo GraphOS, but have a hard requirement: their federation toolchain has to be fully
+in Rust, without a Node.js runtime anywhere in it, and under a permissive open-source license.
+
+[Hive Router](/router), our federation router written in Rust, already covers the runtime side.
+Composition did not. Teams who wanted to compose their supergraph themselves, for example in their
+own CI pipeline or deployment tooling, had to bring in Node.js just for that step, or keep depending
+on Apollo's tooling.
+
+Rust implementations of federation composition do exist, but none under MIT. Apollo's
+`apollo-federation` crate, for example, is licensed under the Elastic License 2.0. **Until now, there was no MIT-licensed federation toolchain
+fully in Rust.**
+
+The Rust port closes that gap. The `hive-federation-composition` crate composes supergraphs in-process
+from Rust, with exactly the same output as the TypeScript library. Together with Hive Router, both
+MIT-licensed, it is the first federation stack, from composition to routing, that is fully in Rust
+and fully MIT.
+
+<CallToActionTeaser
+  cta="Learn more about Hive Router"
+  heading="Looking for the fastest federation router out there?"
+  href="/router"
+>
+  Hive Router is our open-source GraphQL Federation router written in Rust, and
+  it [outperforms every other federation gateway in our open
+  benchmarks](https://the-guild.dev/graphql/hive/federation-gateway-performance).
+</CallToActionTeaser>
+
+We had already optimized the TypeScript implementation. The remaining cost was not in
+any single hot spot we could optimize away, but in the way JavaScript represents data: strings,
+objects and maps everywhere. A Rust implementation was the next step, but porting more than
+30,000 lines of TypeScript, and keeping the port in sync with the original, is a big investment.
+
+## A port from the community
+
+In October 2026, Ran started
+[`lemonberrylabs/federation-composition`](https://github.com/lemonberrylabs/federation-composition),
+a Rust port of our library, built with coding agents.
+
+What made a port of this size possible in a short time is that the specification already existed:
+the TypeScript library and its test suite of more than 7,000 tests define exactly what correct means.
+The agents did not have to decide how composition should behave, only to reproduce it. The first
+complete version passed the unchanged TypeScript test suite after about two hours. Ran documented
+every step, with all measurements, in a
+[research journal](https://github.com/graphql-hive/federation-composition-rs/tree/main/research/journal).
+
+Ran then reached out to us and donated the repository, which now lives at
+[`graphql-hive/federation-composition-rs`](https://github.com/graphql-hive/federation-composition-rs).
+
+
+Since then we have:
+
+- packaged it for npm and wired it into our release and conformance processes,
+- ported new bug fixes from the TypeScript library,
+- ported new features, such as composing a supergraph and all of its contracts in one go, and
+  skipping repeated satisfiability checks,
+- made further performance improvements.
+
+Thank you, Ran, for the port and for donating it.
+
+## A port, not a rewrite
+
+Composition is the core of Hive Console, so nothing should change for our users. The requirement for
+the port:
+
+> **The Rust implementation must produce the same supergraph SDL byte for byte, and the same
+errors (message, codes and order), as the TypeScript implementation.**
+
+To make that achievable and reviewable, the Rust code mirrors the TypeScript file for file and
+function for function: `object-type.ts` became `object_type.rs`, with the same functions in the same
+order. When we ship a fix or a feature in the TypeScript library, we know exactly where it goes in
+Rust.
+
+A line-by-line port also has to preserve JavaScript behavior that is easy to break without noticing,
+for example the insertion order of `Map` and `Set` (which decides the order of errors and types in
+the supergraph), ICU collation in `localeCompare`, and the formatting rules of `String(number)`. The
+parts of graphql-js the library uses were ported as well, and compared with graphql-js on thousands
+of documents.
+
+## How we know it behaves the same
+
+In addition to the test suite, the port is compared with the TypeScript library directly:
+
+- **Every composition from the test suite.** We record every composition the TypeScript test suite
+  performs, together with its output: 3,714 cases, about half of them failing on purpose. The Rust
+  output must be identical for each one. All 3,714 match.
+- **Real-world schemas from Hive Cloud.** We replayed 1,553 graph versions (a graph version is a
+  set of subgraphs that compose to a supergraph) from 592 Hive Cloud projects, taken from an
+  anonymized export of production, with both implementations. All 1,553
+  results are identical: 1,495 versions compose to byte-identical supergraph and public SDL, and the
+  remaining 58 fail with the same errors in the same order (see
+  [real-world schemas](#real-world-schemas-from-hive-cloud) below for the timings).
+
+The test-suite comparison runs in CI, and every new release of the TypeScript library is ported to
+Rust and has to pass it as well. On top of that, the Rust test suite (a port of the TypeScript one), fuzzing, and
+guards against panics and stack overflows on malicious input keep the Rust side safe to run in
+production.
+
+## The numbers
+
+Here is the TypeScript implementation compared with the Rust port, compiled to WebAssembly, as a
+Node.js native addon built with [napi-rs](https://napi.rs), and as a plain native Rust binary, on
+four fixtures: `stars-stuff` (5 subgraphs), `dgs` (11 subgraphs), `huge-schema` (191 subgraphs) and
+our stress test `edge0` (745 subgraphs, from
+[`big-federated-graphs`](https://github.com/fotoetienne/big-federated-graphs)). Each run composes
+the subgraphs from their SDL and returns the supergraph SDL.
+
+### Composition time
+
+|               | TypeScript | WebAssembly |  napi-rs | Native Rust | Speedup (napi-rs) |
+| ------------- | ---------: | ----------: | -------: | ----------: | ----------------: |
+| `stars-stuff` |    2.57 ms |     0.83 ms |  0.37 ms |     0.35 ms |              6.9x |
+| `dgs`         |   74.63 ms |    23.01 ms | 13.19 ms |    11.81 ms |              5.7x |
+| `huge-schema` |  434.87 ms |   119.04 ms | 74.67 ms |    67.66 ms |              5.8x |
+| `edge0`       |    272.5 s |     12.03 s |   6.66 s |      6.46 s |               41x |
+
+All numbers were measured on a MacBook Pro with an Apple M1 Pro (8 cores, 32 GB of memory) and
+Node.js 26.13.1.
+
+Observations:
+
+- **Native Rust is more than 6x faster** than TypeScript on the three regular fixtures, from 5 to
+  191 subgraphs.
+- **`edge0` goes from 4.5 minutes to under 7 seconds.** At this size, the TypeScript implementation
+  spends much of its time managing a heap of several gigabytes, which the Rust implementation
+  avoids (see [memory usage](#memory-usage) below).
+- **The Node.js addon is 3–12% slower than native Rust.** This is the variant Hive Console and other
+  Node.js services use.
+- **WebAssembly is 3–4x faster** than TypeScript on the regular fixtures and 22x faster on `edge0`,
+  and runs everywhere, including the browser.
+
+### Peak memory
+
+|               | TypeScript | Native Rust | WebAssembly |  napi-rs |
+| ------------- | ---------: | ----------: | ----------: | -------: |
+| `stars-stuff` |     7.0 MB |      0.1 MB |      2.2 MB |   2.1 MB |
+| `dgs`         |    64.4 MB |      2.7 MB |      4.2 MB |   7.9 MB |
+| `huge-schema` |   251.8 MB |     11.6 MB |     12.5 MB |  22.9 MB |
+| `edge0`       |   5,275 MB |      226 MB |      277 MB |   408 MB |
+
+Each runtime manages memory differently, so each column measures what is meaningful for it:
+
+- **TypeScript:** the peak V8 heap during parsing, composition and printing, minus the heap after
+  loading graphql-js, the library and the SDL files. It includes garbage that has not been collected
+  yet, so it is the heap TypeScript actually needs, not the live data at any moment. For the small
+  fixtures it is approximate.
+- **Native Rust:** the peak heap. Rust frees memory as soon as it is no longer used.
+- **WebAssembly:** the size of the linear memory.
+- **napi-rs:** the increase of the process's resident memory (RSS) during the composition.
+
+On `edge0`, TypeScript needs 23x the heap of native Rust. Measured as the peak RSS of the whole
+process, TypeScript peaks at 5,675 MB for `edge0`.
+
+### Real-world schemas from Hive Cloud
+
+Fixtures only tell part of the story, so we also measured the schemas our users actually compose. We
+took an anonymized export of 1,553 graph versions from 592 Hive Cloud projects and composed every
+version with the TypeScript library (v0.28.0) and with the Rust port as a Node.js addon, the variant
+Hive Console runs. Each composition starts from the subgraph SDLs and returns the supergraph SDL,
+and each time is the median of at least 5 runs, measured on Apple Silicon with Node.js 26.13.1.
+
+|                      | TypeScript |     Rust | TypeScript ÷ Rust |
+| -------------------- | ---------: | -------: | ----------------: |
+| Median version       |    73.7 ms |  10.5 ms |              7.0x |
+| p95 version          |   756.5 ms | 123.3 ms |              6.1x |
+| Slowest version      |     2.30 s | 350.0 ms |              6.6x |
+| All versions, summed |   428.23 s |  67.18 s |              6.4x |
+
+The percentiles of each column are computed independently, so the median TypeScript time and the
+median Rust time can belong to different versions. The speedup of each individual version is a
+different statistic: every single version is faster with Rust, the median per-version speedup is
+7.4x, the smallest speedup still 4.3x, and the largest 24.7x. Hover over a dot (or focus the chart
+and use the arrow keys) to see the version behind it, or pick a subgraph count to highlight those
+versions.
+
+<Callout type="info">
+
+A **graph version** is a set of subgraphs that compose to a supergraph.
+
+</Callout>
+
+<ReplayScatter />
+
+<ReplaySpeedupHistogram />
+
+The speedup holds across graph sizes, from single-subgraph projects to graphs with more than 50
+subgraphs:
+
+<ReplaySubgraphBars />
+
+## Optimizations
+
+### First optimization pass
+
+The first version of the port was a direct translation and slower. In the measurements of the
+research journal, native Rust was 3.8x faster than TypeScript on typical compositions, but only 1.7x
+faster on `huge-schema`. The WebAssembly build was not faster than TypeScript at all on the large
+schemas.
+
+Profiling the native build on `huge-schema` showed why: **more than half of the time went into
+allocating, freeing and copying memory**, and a further part into string comparisons and hashing.
+A line-by-line port keeps the habits of the TypeScript: building string keys with template literals,
+copying strings into every new structure, and looking things up in many small maps. V8 makes those
+cheap with string interning, a bump allocator for short-lived objects and fast string hashing. In
+Rust, each one is a heap allocation, a SipHash computation, or a copy.
+
+The next step was an optimization pass, also done with agents working in parallel. The output was
+not allowed to change, and every change was checked against the full corpus. The main changes:
+
+- Using the FxHash hasher instead of SipHash for all internal maps.
+- Interning subgraph names in the satisfiability check, so it compares and copies integers instead
+  of strings, and sharing paths instead of deep-copying them.
+- Parsing the federation and link spec definitions once, instead of twice per subgraph.
+- Borrowing names from the parsed documents instead of copying them.
+- Only crossing the WebAssembly boundary with strings, and keeping the composed result on the Rust
+  side until it is read.
+
+In the same measurements, this took typical compositions from 3.8x to 9.8x faster, and
+`huge-schema` from 1.7x to 4.2x.
+
+### Memory usage
+
+After the donation, we focused on memory. Our stress test is `edge0`: 745 subgraphs and 29 MB of
+SDL. The first Rust version composed it in 13.6 seconds with a heap peak of 1.55 GB. The rule for
+this work was: no caches. Nothing was allowed to get faster by keeping more data around. Instead,
+the goal was to change the shape of the data so there is less of it, and to read it once. Every
+step had to keep the output identical across the full corpus.
+
+**Satisfiability as arenas and ids.** The satisfiability check is the most expensive part of
+composition. In TypeScript, it is a graph of objects that point at each other and are compared by
+identity. In Rust, nodes and edges live in flat arrays, and a node or edge is a `u32` index into
+them. Comparing two edges is an integer comparison. An edge went from 176 bytes to 12: it holds a
+head, a tail and a packed id of its move. Moves live in per-graph tables, and the moves of fields
+are shared between the copies of an edge on every implementation of an interface. Nodes went from
+168 to 96 bytes.
+
+**One pointer per name.** A large federated graph repeats the same names over and over: `id`,
+`User`, `String`, and each subgraph name thousands of times. Every name is interned while a
+composition runs, so equal names share one allocation across the parsed documents, the subgraph
+states, the supergraph state and the output. The same idea applies to rarely used data: the rare
+properties of a field (`@override`, `@provides`, `@requires`, tags, cost, policies, deprecation)
+live in one box that is only allocated when one of them is set, and sets of names and lists of
+directives are a single pointer that is allocated on first use.
+
+**Nothing lives longer than it has to.** The pipeline used to hold every parsed subgraph document,
+every subgraph state and the full supergraph document at the same time. Now each subgraph is
+parsed, validated, merged into the supergraph state and released before the next one, and the
+supergraph SDL is printed definition by definition while the state produces it. To keep the order
+of errors identical to the TypeScript, this runs in two passes over the subgraphs: syntax errors in
+input order, then validation errors in graph order.
+
+**Printing into one buffer.** Both printers append into one shared buffer instead of building a
+string per node and copying it into its parent. Printing the `edge0` supergraph went from about
+300 ms and 6.7 million allocations to about 60 ms and 11,500 allocations.
+
+**Returning memory.** Two changes concern memory outside of composition itself. With mimalloc v2
+and a purge delay of zero, freed pages are returned to the operating system right away, so the peak
+memory of the process follows the peak of the heap. And WebAssembly memory now grows by at least a
+quarter of its current size, instead of one 64 KiB page at a time. Growing page by page triggered a
+full V8 garbage collection every few `memory.grow` calls, and most of the composition time was
+spent in garbage collection.
+
+Together, these changes took the heap peak for `edge0` from 1.55 GB to 226 MB, and the composition
+time from 13.6 seconds to 6.5 seconds. Less data also means fewer cache misses.
+
+## Using it from JavaScript
+
+The Rust library is published to npm as
+[`@graphql-hive/federation-composition`](https://www.npmjs.com/package/@graphql-hive/federation-composition):
+
+```sh
+npm install @graphql-hive/federation-composition
+```
+
+It takes the SDL of each subgraph as a string and returns the supergraph SDL:
+
+```ts
+import { composeServices } from "@graphql-hive/federation-composition";
+
+const result = composeServices([
+  { name: "users", url: "http://users:4000/graphql", sdl: usersSdl },
+  { name: "reviews", url: "http://reviews:4000/graphql", sdl: reviewsSdl },
+]);
+
+if (result.errors) {
+  for (const error of result.errors) {
+    console.error(error.code, error.message);
+  }
+} else {
+  console.log(result.supergraphSdl);
+  console.log(result.publicSdl);
+}
+```
+
+Under the hood, the package picks the fastest implementation available:
+
+- On Linux (x64 and arm64, glibc) and macOS (arm64) with Node.js, it loads the **native Node-API
+  addon**. npm only installs the binary for your platform.
+- Everywhere else, including Alpine/musl, other platforms, and **the browser** through any bundler,
+  it falls back to **WebAssembly**.
+
+The `backend` export tells you which one is in use, and `FEDERATION_COMPOSITION_BACKEND=napi|wasm`
+forces one. Both produce exactly the same output.
+
+Schema contracts are supported too. `composeServicesWithContracts` composes the supergraph and all
+of its contracts in one call, and derives each contract from the composed supergraph, instead of
+composing all subgraphs again for every contract:
+
+```ts
+import { composeServicesWithContracts } from "@graphql-hive/federation-composition";
+
+const { supergraph, contracts } = composeServicesWithContracts(services, [
+  { filter: { include: ["public"], exclude: [] }, removeUnreachableTypes: true },
+]);
+
+// `supergraph` and every entry of `contracts` have the same shape as the result of composeServices
+```
+
+<Callout type="info">
+
+We will deprecate `@theguild/federation-composition` by the end of 2026, so we recommend switching
+to `@graphql-hive/federation-composition` now.
+
+The new package has a smaller API than `@theguild/federation-composition`: it takes SDL strings
+instead of graphql-js `DocumentNode`s, so it does not depend on `graphql` at all. If you use
+`composeServices` from `@theguild/federation-composition`, migrating is mostly a matter of passing
+`print(typeDefs)` (or the SDL you parsed it from) instead of `typeDefs`. Errors are plain
+`{ message, code }` objects, where `code` is the `extensions.code` you know.
+
+</Callout>
+
+## Using it from Rust
+
+The Rust library is published to crates.io as
+[`hive-federation-composition`](https://crates.io/crates/hive-federation-composition):
+
+```toml
+[dependencies]
+hive-federation-composition = "0.1"
+```
+
+```rust
+use hive_federation_composition::{compose_services, CompositionResult, ServiceDefinition};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let services = vec![ServiceDefinition::new(
+        "users",
+        r#"
+            extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@key"])
+            type User @key(fields: "id") { id: ID! name: String! }
+            type Query { users: [User] }
+        "#,
+    )];
+
+    match compose_services(&services)? {
+        CompositionResult::Success(success) => println!("{}", success.supergraph_sdl()),
+        CompositionResult::Failure(failure) => eprintln!("{failure}"),
+    }
+    Ok(())
+}
+```
+
+## What this means for Hive Console
+
+Hive Console composes with the native addon. We publish the Hive Console images (Node.js 26, Debian
+trixie) for both amd64 and arm64, and the addon has a binary for each, so both get the native
+implementation. Hive Cloud itself runs on amd64 in production.
+
+With more than 1.5 million compositions every 30 days, every millisecond saved per composition adds up to
+about 25 minutes of compute time per month.
+
+The load is also not evenly spread. There are peaks in which a lot of compositions happen at the same
+time, for example when many CI pipelines run schema checks at once. Capacity has to be planned for
+these peaks, and this is where faster composition helps most: each replica of the schema service
+works through the queue faster, so we need fewer replicas to handle the same peak.
+
+![Compositions in Hive Cloud over November 2026](./compositions-over-time.png)
+
+The chart shows the compositions in Hive Cloud over November 2026: lower on weekends, higher during
+the work week, with short spikes well above the usual daily peak.
+
+For you, this means faster schema checks and publishes, especially for large federated graphs, with no
+change in the supergraph you get. If you self-host Hive Console, you get the same improvement with
+the next release, and the schema service needs less memory to do the same work.
+
+### Composition is no longer the bottleneck
+
+Composition is only one step of a schema check or publish. Before it, Hive Console loads the SDLs of
+all subgraphs and passes them between services. After it, the new schema is diffed against the
+previous version and linted, and the result is turned into the changelog and check results you see.
+
+```mermaid
+flowchart LR
+  A[Load subgraph SDLs] --> B[Pass SDLs between services] --> C[Compose] --> D[Diff] --> E[Lint] --> F[Changelog & check result]
+  style C stroke-dasharray: 5 5
+```
+
+With the Rust port, composition is no longer the slowest of these steps. Loading, transferring,
+diffing and linting the schemas now take most of the time, and these are the parts we are looking
+into next.
+
+## What is next
+
+We will **deprecate the TypeScript library, `@theguild/federation-composition`, by the end of
+2026**, and recommend everyone to use the Rust port instead, through
+[`@graphql-hive/federation-composition`](#using-it-from-javascript) from JavaScript or the
+[`hive-federation-composition` crate](#using-it-from-rust) from Rust. The Rust implementation then
+becomes the source of truth, and we maintain one implementation instead of two.
+
+Until then, the TypeScript library remains the reference implementation. Fixes and new federation
+features still land there first, and are ported to Rust through the conformance process described
+above.
+
+Shipping native code to JavaScript users has matured a lot, so this should not be a problem for most
+of you: napi-rs makes prebuilt Node.js addons for each platform straightforward, and WebAssembly
+runs in every JavaScript runtime and browser. If you depend on the TypeScript library in a way the
+new package does not cover yet, let us know in
+[`graphql-hive/federation-composition-rs`](https://github.com/graphql-hive/federation-composition-rs/issues).
+
+Everything is open source and MIT licensed:
+
+- [`graphql-hive/federation-composition-rs` on GitHub ](https://github.com/graphql-hive/federation-composition-rs)
+- [Ran's original repository](https://github.com/lemonberrylabs/federation-composition)
+- [`graphql-hive/federation-composition` on GitHub](https://github.com/graphql-hive/federation-composition)
+- [The research journal with all the measurements, profiles and methods](https://github.com/graphql-hive/federation-composition-rs/tree/main/research/journal)
+
+<CallToActionTeaser heading="Running a large federated graph?">
+  Hive Console composes your supergraph, gives you schema usage analytics, and
+  helps you evolve your graph without breaking your clients.<br/> Start with a free
+  Hobby plan or try our Pro plan with a 30&nbsp;days trial period.
+</CallToActionTeaser>
