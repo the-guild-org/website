@@ -1,0 +1,140 @@
+---
+/** Median composition time per subgraph-count bucket, TypeScript vs Rust, log y axis. */
+import { barPath, formatMs, logDomain, logScale, logTicks, round, tickLabel } from './chart';
+import { subgraphBuckets } from './replay-data';
+import './replay-chart.css';
+
+const W = 720;
+const H = 300;
+const m = { l: 56, r: 8, t: 22, b: 44 };
+
+const domain = logDomain(subgraphBuckets.flatMap(b => [b.tsMedianMs, b.rustMedianMs]));
+const sy = logScale(domain, [H - m.b, m.t]);
+const ticks = logTicks(domain);
+const gw = (W - m.l - m.r) / subgraphBuckets.length;
+const bw = Math.min(34, gw / 2 - 6);
+---
+
+<figure class="replay-chart replay-bars not-prose">
+  <figcaption class="replay-chart-title">Median composition time by number of subgraphs</figcaption>
+  <div class="replay-chart-legend">
+    <span>
+      <i style="background: var(--replay-ts)"></i>TypeScript
+    </span>
+    <span>
+      <i style="background: var(--replay-rust)"></i>Rust (Node.js addon)
+    </span>
+  </div>
+  <svg
+    viewBox={`0 0 ${W} ${H}`}
+    role="img"
+    aria-label={`Median composition time by number of subgraphs. ${subgraphBuckets
+      .map(
+        b =>
+          `${b.label} subgraphs: TypeScript ${formatMs(b.tsMedianMs)}, Rust ${formatMs(b.rustMedianMs)}`,
+      )
+      .join('; ')}.`}
+  >
+    {ticks.map(v => (
+      <>
+        <line class="grid" x1={m.l} x2={W - m.r} y1={sy(v)} y2={sy(v)} />
+        <text x={m.l - 6} y={sy(v) + 4} text-anchor="end">
+          {tickLabel(v)}
+        </text>
+      </>
+    ))}
+    {subgraphBuckets.map((b, i) => {
+      const cx = m.l + gw * (i + 0.5);
+      return (
+        <g
+          class="group"
+          data-label={b.label}
+          data-versions={b.versions}
+          data-ts={b.tsMedianMs}
+          data-rust={b.rustMedianMs}
+          data-speedup={b.speedupMedian}
+        >
+          <rect
+            class="hit"
+            x={round(cx - gw / 2)}
+            y={m.t}
+            width={round(gw)}
+            height={H - m.t - m.b}
+          />
+          <path class="ts" d={barPath(cx - bw - 1, sy(b.tsMedianMs), bw, H - m.b)} />
+          <path class="rust" d={barPath(cx + 1, sy(b.rustMedianMs), bw, H - m.b)} />
+          <text x={round(cx)} y={round(sy(b.tsMedianMs) - 6)} text-anchor="middle" class="speedup">
+            {b.speedupMedian.toFixed(1)}×
+          </text>
+          <text x={round(cx)} y={H - m.b + 16} text-anchor="middle">
+            {b.label}
+          </text>
+        </g>
+      );
+    })}
+    <text x={(m.l + W - m.r) / 2} y={H - 6} text-anchor="middle">
+      Subgraphs per schema version
+    </text>
+  </svg>
+  <div data-tooltip hidden></div>
+  <p class="replay-chart-caption">
+    The y axis is logarithmic. The labels above the bars are the median speedup per version in each
+    group. The 8–15 group is dominated by a single project with 455 schema versions of about 1.7 MB
+    of SDL each, which is why its median time is the highest. Without it, the group's TypeScript
+    median is 74 ms.
+  </p>
+</figure>
+
+<style>
+  .replay-bars .ts {
+    fill: var(--replay-ts);
+  }
+
+  .replay-bars .rust {
+    fill: var(--replay-rust);
+  }
+
+  .replay-bars .ts,
+  .replay-bars .rust {
+    transition: opacity 150ms;
+  }
+
+  .replay-bars .hit {
+    fill: transparent;
+  }
+
+  .replay-bars .speedup {
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .replay-bars svg:hover .group:not(:hover) :is(.ts, .rust) {
+    opacity: 0.45;
+  }
+</style>
+
+<script>
+  import { formatMs, hideTooltip, showTooltip, tooltipHtml } from './chart';
+
+  document.querySelectorAll<HTMLElement>('.replay-bars').forEach(figure => {
+    figure.querySelectorAll<SVGGElement>('.group').forEach(group => {
+      const { label, versions, ts, rust, speedup } = group.dataset;
+      group.addEventListener('pointermove', event =>
+        showTooltip(
+          figure,
+          event,
+          tooltipHtml({
+            kicker: `${versions} versions, median`,
+            title: `${label} subgraph${label === '1' ? '' : 's'}`,
+            badge: `${Number(speedup).toFixed(1)}× faster`,
+            rows: [
+              { label: 'TypeScript', value: formatMs(Number(ts)), color: 'var(--replay-ts)' },
+              { label: 'Rust', value: formatMs(Number(rust)), color: 'var(--replay-rust)' },
+            ],
+          }),
+        ),
+      );
+      group.addEventListener('pointerleave', () => hideTooltip(figure));
+    });
+  });
+</script>

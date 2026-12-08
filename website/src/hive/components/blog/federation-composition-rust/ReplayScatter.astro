@@ -1,0 +1,307 @@
+---
+/**
+ * Every schema version of the production replay: TypeScript time (x) vs Rust time (y), log-log.
+ * The benchmark fixtures of the post are drawn on top in orange.
+ * Hover (or tap) shows the nearest version; the chips highlight versions by subgraph count.
+ */
+import { logDomain, logScale, logTicks, round, tickLabel } from './chart';
+import { fixtures } from './fixtures-data';
+import { subgraphBuckets, versions } from './replay-data';
+import './replay-chart.css';
+
+const W = 720;
+const H = 440;
+const m = { l: 70, r: 12, t: 12, b: 44 };
+
+const domain = logDomain([
+  ...versions.flatMap(([ts, rust]) => [ts, rust]),
+  ...fixtures.flatMap(f => [f.tsMs, f.rustMs]),
+]);
+const sx = logScale(domain, [m.l, W - m.r]);
+const sy = logScale(domain, [H - m.b, m.t]);
+const ticks = logTicks(domain);
+const [lo, hi] = domain;
+
+const bucketIndex = (n: number) =>
+  n === 1 ? 0 : n <= 3 ? 1 : n <= 7 ? 2 : n <= 15 ? 3 : n <= 49 ? 4 : 5;
+
+const guides = [
+  { factor: 1, label: 'same speed' },
+  { factor: 5, label: '5× faster' },
+  { factor: 10, label: '10× faster' },
+].map(({ factor, label }) => {
+  const x0 = lo * factor;
+  return { factor, label, x1: sx(x0), y1: sy(x0 / factor), x2: sx(hi), y2: sy(hi / factor) };
+});
+
+const points = versions.map(([ts, rust, subgraphs]) => ({
+  cx: round(sx(ts)),
+  cy: round(sy(rust)),
+  bucket: bucketIndex(subgraphs),
+}));
+
+const fixturePoints = fixtures.map(f => ({ ...f, cx: round(sx(f.tsMs)), cy: round(sy(f.rustMs)) }));
+---
+
+<figure
+  class="replay-chart replay-scatter not-prose"
+  data-versions={JSON.stringify(versions)}
+  data-fixtures={JSON.stringify(fixtures)}
+>
+  <figcaption class="replay-chart-title">
+    Every schema version: TypeScript time vs Rust time
+  </figcaption>
+  <div class="replay-chart-legend">
+    <span>
+      <i class="dot" style="background: var(--replay-rust)"></i>Production schema version
+    </span>
+    <span>
+      <i class="dot" style="background: var(--replay-ts)"></i>Benchmark fixture
+    </span>
+  </div>
+  <div
+    class="replay-scatter-filter"
+    role="group"
+    aria-label="Highlight versions by number of subgraphs"
+  >
+    <span>Subgraphs:</span>
+    <button type="button" data-bucket="all" aria-pressed="true">
+      All
+    </button>
+    {subgraphBuckets.map((b, i) => (
+      <button type="button" data-bucket={i} aria-pressed="false">
+        {b.label}
+      </button>
+    ))}
+  </div>
+  <svg
+    viewBox={`0 0 ${W} ${H}`}
+    role="img"
+    aria-label={`Scatter plot of ${versions.length} production schema versions and ${fixtures.length} benchmark fixtures, TypeScript composition time against Rust composition time, both on a log scale. Every version is at least 4× faster in Rust. Fixtures: ${fixtures.map(f => `${f.name} ${(f.tsMs / f.rustMs).toFixed(1)}× faster`).join(', ')}.`}
+  >
+    {ticks.map(v => (
+      <>
+        <line class="grid" x1={sx(v)} x2={sx(v)} y1={m.t} y2={H - m.b} />
+        <line class="grid" x1={m.l} x2={W - m.r} y1={sy(v)} y2={sy(v)} />
+        <text x={sx(v)} y={H - m.b + 18} text-anchor="middle">
+          {tickLabel(v)}
+        </text>
+        <text x={m.l - 8} y={sy(v) + 4} text-anchor="end">
+          {tickLabel(v)}
+        </text>
+      </>
+    ))}
+    <text x={(m.l + W - m.r) / 2} y={H - 6} text-anchor="middle">
+      TypeScript (before)
+    </text>
+    <text
+      x={14}
+      y={(m.t + H - m.b) / 2}
+      text-anchor="middle"
+      transform={`rotate(-90 14 ${(m.t + H - m.b) / 2})`}
+    >
+      Rust (after)
+    </text>
+    {guides.map(g => (
+      <>
+        <line
+          class="guide"
+          x1={g.x1}
+          y1={g.y1}
+          x2={g.x2}
+          y2={g.y2}
+          stroke-dasharray={g.factor === 1 ? undefined : '4 4'}
+        />
+        <text x={g.x2 - 4} y={g.y2 - 6} text-anchor="end">
+          {g.label}
+        </text>
+      </>
+    ))}
+    <g class="points">
+      {points.map(p => (
+        <circle cx={p.cx} cy={p.cy} r="3.5" data-b={p.bucket} />
+      ))}
+    </g>
+    <g class="fixtures">
+      {fixturePoints.map(f => (
+        <>
+          <circle cx={f.cx} cy={f.cy} r="5.5" />
+          <text x={f.cx - 9} y={f.cy + 4} text-anchor="end">
+            {f.name}
+          </text>
+        </>
+      ))}
+    </g>
+    <circle class="focus" r="8" display="none" />
+  </svg>
+  <div data-tooltip hidden></div>
+  <p class="replay-chart-caption">
+    One blue dot per production schema version ({versions.length} in total), median of at least 5
+    runs each. The orange dots are the benchmark fixtures from the tables above (Rust as the Node.js
+    addon). The further a dot is below the diagonal, the bigger the speedup. Both axes are
+    logarithmic.
+  </p>
+</figure>
+
+<style>
+  .replay-scatter .guide {
+    stroke: var(--replay-text);
+    stroke-width: 1;
+    opacity: 0.6;
+  }
+
+  .replay-scatter .points circle {
+    fill: var(--replay-rust);
+    fill-opacity: 0.5;
+    stroke: var(--color-fd-card);
+    stroke-width: 1;
+    transition: fill-opacity 150ms;
+  }
+
+  .replay-scatter[data-active] .points circle {
+    fill-opacity: 0.08;
+  }
+
+  .replay-scatter[data-active='0'] .points circle[data-b='0'],
+  .replay-scatter[data-active='1'] .points circle[data-b='1'],
+  .replay-scatter[data-active='2'] .points circle[data-b='2'],
+  .replay-scatter[data-active='3'] .points circle[data-b='3'],
+  .replay-scatter[data-active='4'] .points circle[data-b='4'],
+  .replay-scatter[data-active='5'] .points circle[data-b='5'] {
+    fill-opacity: 0.75;
+  }
+
+  .replay-scatter .fixtures circle {
+    fill: var(--replay-ts);
+    stroke: var(--color-fd-card);
+    stroke-width: 1.5;
+  }
+
+  .replay-scatter .fixtures text {
+    fill: var(--color-fd-foreground);
+    font-weight: 600;
+    paint-order: stroke;
+    stroke: var(--color-fd-card);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+  }
+
+  .replay-scatter .replay-chart-legend .dot {
+    border-radius: 999px;
+  }
+
+  .replay-scatter .focus {
+    fill: none;
+    stroke: var(--color-fd-foreground);
+    stroke-width: 2;
+    pointer-events: none;
+  }
+
+  .replay-scatter-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    margin: 0.5rem 0 0.25rem;
+    font-size: 0.8rem;
+    color: var(--replay-text);
+  }
+
+  .replay-scatter-filter span {
+    margin-right: 0.25rem;
+  }
+
+  .replay-scatter-filter button {
+    cursor: pointer;
+    border: 1px solid var(--color-fd-border);
+    border-radius: 999px;
+    background: transparent;
+    padding: 0.1rem 0.6rem;
+    color: var(--replay-text);
+    font: inherit;
+  }
+
+  .replay-scatter-filter button[aria-pressed='true'] {
+    border-color: var(--replay-rust);
+    background: color-mix(in oklab, var(--replay-rust) 15%, transparent);
+    color: var(--color-fd-foreground);
+  }
+</style>
+
+<script>
+  import { formatMs, hideTooltip, showTooltip, tooltipHtml } from './chart';
+
+  document.querySelectorAll<HTMLElement>('.replay-scatter').forEach(figure => {
+    const versions: [number, number, number][] = JSON.parse(figure.dataset.versions ?? '[]');
+    const fixtures: { name: string; subgraphs: number; tsMs: number; rustMs: number }[] =
+      JSON.parse(figure.dataset.fixtures ?? '[]');
+    const svg = figure.querySelector('svg');
+    const focus = figure.querySelector<SVGCircleElement>('circle.focus');
+    const circles = [...figure.querySelectorAll<SVGCircleElement>('.points circle')];
+    if (!svg || !focus) return;
+    const fixtureCircles = [...figure.querySelectorAll<SVGCircleElement>('.fixtures circle')];
+    // Fixtures (bucket -1) stay visible and hoverable whatever bucket is highlighted.
+    const coords = [
+      ...circles.map(c => [c.cx.baseVal.value, c.cy.baseVal.value, Number(c.dataset.b)] as const),
+      ...fixtureCircles.map(c => [c.cx.baseVal.value, c.cy.baseVal.value, -1] as const),
+    ];
+
+    // Bucket filter
+    const buttons = [...figure.querySelectorAll<HTMLButtonElement>('[data-bucket]')];
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        const bucket = button.dataset.bucket;
+        if (bucket === 'all') delete figure.dataset.active;
+        else figure.dataset.active = bucket;
+        for (const b of buttons) b.setAttribute('aria-pressed', String(b === button));
+      });
+    }
+
+    // Nearest-point tooltip
+    const clear = () => {
+      focus.setAttribute('display', 'none');
+      hideTooltip(figure);
+    };
+    svg.addEventListener('pointermove', event => {
+      const ctm = svg.getScreenCTM();
+      if (!ctm) return;
+      const pt = new DOMPoint(event.clientX, event.clientY).matrixTransform(ctm.inverse());
+      const active = figure.dataset.active;
+      let best = -1;
+      let bestDist = 20 * 20;
+      coords.forEach(([x, y, b], i) => {
+        if (b !== -1 && active !== undefined && String(b) !== active) return;
+        const d = (x! - pt.x) ** 2 + (y! - pt.y) ** 2;
+        if (d < bestDist) {
+          bestDist = d;
+          best = i;
+        }
+      });
+      if (best < 0) return clear();
+      const fixture = best >= versions.length ? fixtures[best - versions.length] : undefined;
+      const [ts, rust, subgraphs] = fixture
+        ? [fixture.tsMs, fixture.rustMs, fixture.subgraphs]
+        : versions[best]!;
+      focus.setAttribute('cx', String(coords[best]![0]));
+      focus.setAttribute('cy', String(coords[best]![1]));
+      focus.removeAttribute('display');
+      showTooltip(
+        figure,
+        event,
+        tooltipHtml({
+          kicker: fixture ? 'Benchmark fixture' : 'Production schema version',
+          title: fixture
+            ? `<code>${fixture.name}</code>`
+            : `${subgraphs} subgraph${subgraphs === 1 ? '' : 's'}`,
+          badge: `${(ts / rust).toFixed(1)}× faster`,
+          rows: [
+            { label: 'TypeScript', value: formatMs(ts), color: 'var(--replay-ts)' },
+            { label: 'Rust', value: formatMs(rust), color: 'var(--replay-rust)' },
+            ...(fixture ? [{ label: 'Subgraphs', value: String(subgraphs) }] : []),
+          ],
+        }),
+      );
+    });
+    svg.addEventListener('pointerleave', clear);
+  });
+</script>

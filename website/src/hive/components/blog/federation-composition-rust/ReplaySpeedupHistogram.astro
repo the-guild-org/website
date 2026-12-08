@@ -1,0 +1,119 @@
+---
+/** Distribution of the per-version speedup (TypeScript time ÷ Rust time) in the production replay. */
+import { barPath, round } from './chart';
+import { summary, versions } from './replay-data';
+import './replay-chart.css';
+
+const W = 720;
+const H = 280;
+const m = { l: 44, r: 8, t: 20, b: 44 };
+
+const speedups = versions.map(([ts, rust]) => ts / rust);
+const edges = [4, 5, 6, 7, 8, 9, 10, 12, 15, 20, Infinity];
+const bins = edges.slice(0, -1).map((a, i) => {
+  const b = edges[i + 1]!;
+  return {
+    label: b === Infinity ? `${a}+` : `${a}–${b}`,
+    n: speedups.filter(v => v >= a && v < b).length,
+  };
+});
+// Every version is at least 4× faster; fail loudly if the data ever changes.
+if (bins.reduce((sum, b) => sum + b.n, 0) !== versions.length) {
+  throw new Error('Speedup histogram bins do not cover all versions');
+}
+
+const max = Math.max(...bins.map(b => b.n));
+const step = max > 400 ? 100 : 50;
+const yMax = Math.ceil(max / step) * step;
+const sy = (v: number) => H - m.b - (v / yMax) * (H - m.t - m.b);
+const yTicks = Array.from({ length: yMax / step + 1 }, (_, i) => i * step);
+const bw = (W - m.l - m.r) / bins.length;
+---
+
+<figure class="replay-chart replay-histogram not-prose">
+  <figcaption class="replay-chart-title">How much faster is each version?</figcaption>
+  <svg
+    viewBox={`0 0 ${W} ${H}`}
+    role="img"
+    aria-label={`Histogram of the speedup per schema version. ${bins.map(b => `${b.label}×: ${b.n} versions`).join(', ')}.`}
+  >
+    {yTicks.map(v => (
+      <>
+        <line class="grid" x1={m.l} x2={W - m.r} y1={sy(v)} y2={sy(v)} />
+        <text x={m.l - 6} y={sy(v) + 4} text-anchor="end">
+          {v}
+        </text>
+      </>
+    ))}
+    {bins.map((b, i) => {
+      const x = m.l + i * bw + 2;
+      const w = bw - 4;
+      const share = ((b.n / versions.length) * 100).toFixed(1);
+      return (
+        <g class="bin" data-label={b.label} data-n={b.n} data-share={share}>
+          <rect class="hit" x={round(x - 2)} y={m.t} width={round(bw)} height={H - m.t - m.b} />
+          {b.n > 0 && <path class="bar" d={barPath(x, sy(b.n), w, H - m.b)} />}
+          <text x={round(x + w / 2)} y={round(sy(b.n) - 5)} text-anchor="middle" class="count">
+            {b.n}
+          </text>
+          <text x={round(x + w / 2)} y={H - m.b + 16} text-anchor="middle">
+            {b.label}
+          </text>
+        </g>
+      );
+    })}
+    <text x={(m.l + W - m.r) / 2} y={H - 6} text-anchor="middle">
+      Speedup (TypeScript time ÷ Rust time, ×)
+    </text>
+  </svg>
+  <div data-tooltip hidden></div>
+  <p class="replay-chart-caption">
+    Number of schema versions per speedup range. Median {summary.speedup.median.toFixed(1)}×, 5th to
+    95th percentile {summary.speedup.p5.toFixed(1)}× to {summary.speedup.p95.toFixed(1)}×, slowest
+    case still {summary.speedup.min.toFixed(1)}× faster.
+  </p>
+</figure>
+
+<style>
+  .replay-histogram .bar {
+    fill: var(--replay-rust);
+    transition: opacity 150ms;
+  }
+
+  .replay-histogram .hit {
+    fill: transparent;
+  }
+
+  .replay-histogram .count {
+    font-size: 11px;
+  }
+
+  .replay-histogram svg:hover .bin:not(:hover) .bar {
+    opacity: 0.45;
+  }
+</style>
+
+<script>
+  import { hideTooltip, showTooltip, tooltipHtml } from './chart';
+
+  document.querySelectorAll<HTMLElement>('.replay-histogram').forEach(figure => {
+    figure.querySelectorAll<SVGGElement>('.bin').forEach(bin => {
+      const { label, n, share } = bin.dataset;
+      bin.addEventListener('pointermove', event =>
+        showTooltip(
+          figure,
+          event,
+          tooltipHtml({
+            kicker: 'Speedup',
+            title: `${label}× faster`,
+            rows: [
+              { label: 'Versions', value: String(n) },
+              { label: 'Share', value: `${share}%` },
+            ],
+          }),
+        ),
+      );
+      bin.addEventListener('pointerleave', () => hideTooltip(figure));
+    });
+  });
+</script>
