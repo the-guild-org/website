@@ -524,6 +524,11 @@ type Product @key(fields: "id") @cacheTag(format: "product-{$key.id}") {
   stored. Otherwise it would be stored without that tag, and an invalidation by the tag would miss
   it.
 
+Don't start a tag with `subgraph-` or `type-`. Those are the prefixes of the router's own
+[CDN labels](#cache-tag-header), so a tag like `subgraph-products` is the same label as the router's,
+and a CDN purge by either one removes what both cover. Nothing goes stale, but the CDN purges more
+than you meant. The router logs a warning when a `@cacheTag` format starts like that.
+
 The router doesn't read cache tags from subgraph response extensions. A tag can only come from a
 field's arguments or an entity's key.
 
@@ -662,10 +667,15 @@ Entity keys aren't in the header. To purge one entity at the CDN, give it a tag,
 | `akamai`               | `Edge-Cache-Tag` | `,`         | 8,192 bytes         | 128         | 128      |
 | `custom`               | `header`         | `delimiter` | `max_bytes` (8,192) | no limit    | no limit |
 
-Labels the CDN wouldn't accept (too long, or with characters it doesn't allow) are dropped and
-counted in `hive.router.response_cache.cdn_dropped_labels_total`. When the header is full, the
-remaining labels are dropped. Broad labels come first, so you can always purge by subgraph. Akamai
-doesn't allow `:` in tags, so use `product-42` rather than `product:42`.
+Labels are never left out of the header, because a purge by a missing label wouldn't reach the
+CDN's copy. If a label breaks the CDN's rules (too long, a character it doesn't allow, or the
+delimiter), or the labels don't fit the header's size or tag limit, the response is sent as
+`private` and without the header, the same as a tag that can't be built. These responses are counted
+in `hive.router.response_cache.cdn_private_responses_total`.
+
+On Akamai, `product:42` makes the response private, because Akamai doesn't allow `:` in tags. Use
+`product-42` instead. A tag with a space, or a response with more than 128 labels, is private there
+too.
 
 Cloudflare, Fastly and Akamai remove the header before the response reaches users. With `custom`,
 make sure your CDN or proxy does: cache tags can contain ids.
