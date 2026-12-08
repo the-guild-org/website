@@ -18,7 +18,21 @@ import {
   ReplaySubgraphBars,
 } from "#components/blog/federation-composition-rust";
 
-{/* TODO: resolve or remove every TODO comment before publishing. */}
+Hive Console composes the supergraph on every schema check and every schema publish. In the last 30
+days, Hive Cloud ran **1,543,272 schema compositions**, more than 51,000 a day. We expect that number to keep growing, with more
+companies adopting GraphQL federation and coding agents running schema checks far more often than
+humans do.
+
+Most of these compositions run on
+[`@theguild/federation-composition`](https://github.com/graphql-hive/federation-composition), our
+open-source, MIT-licensed composition library written in TypeScript. It is already 2.3–4.1x faster
+than Apollo's `@apollo/composition`, but for large graphs it is not fast enough.
+
+Now it has a Rust port, donated to The Guild by [Ran Magen](https://github.com/Enrico2) of
+[Lemonberry Labs](https://github.com/lemonberrylabs). In this post we talk about why we wanted
+composition in Rust, how the port came to be, how we know it behaves exactly like the TypeScript,
+and what it gives you in numbers.
+
 
 ## TL;DR
 
@@ -35,21 +49,6 @@ import {
   or [from Rust](#using-it-from-rust) as the `hive-federation-composition` crate.
 - Together with [Hive Router](/router), it completes a federation toolchain that is fully in Rust
   and fully MIT licensed.
-
-Hive Console composes the supergraph on every schema check and every schema publish. In the last 30
-days, Hive Cloud ran **1,543,272 schema compositions**, more than 51,000 a day. We expect that number to keep growing, with more
-companies adopting GraphQL federation and coding agents running schema checks far more often than
-humans do.
-
-Most of these compositions run on
-[`@theguild/federation-composition`](https://github.com/graphql-hive/federation-composition), our
-open-source, MIT-licensed composition library written in TypeScript. It is already 2.3–4.1x faster
-than Apollo's `@apollo/composition`, but for large graphs it is not fast enough.
-
-Now it has a Rust port, donated to The Guild by [Ran Magen](https://github.com/Enrico2) of
-[Lemonberry Labs](https://github.com/lemonberrylabs). In this post we talk about why we wanted
-composition in Rust, how the port came to be, how we know it behaves exactly like the TypeScript,
-and what it gives you in numbers.
 
 ## Why we did it
 
