@@ -191,8 +191,12 @@ directive @cacheControl(
   maxAge: Int
   scope: CacheControlScope
   inheritMaxAge: Boolean
-) on FIELD_DEFINITION | OBJECT | INTERFACE | UNION
+) on FIELD_DEFINITION | OBJECT
 ```
+
+Use it on object types and their fields. On an interface, an interface field or a union it's a
+composition error: those get their hints from the object types behind them (see
+[Interfaces and unions](#interfaces-and-unions)).
 
 - `maxAge` is the lifetime in seconds. `0` means not cached.
 - `scope: PRIVATE` works like `Cache-Control: private`: the data is cached per
@@ -200,9 +204,11 @@ directive @cacheControl(
 - `inheritMaxAge: true` makes a field, or fields returning the type, take the lifetime of the field
   above. A `maxAge` next to it is ignored.
 
-The import can be renamed, like `import: [{ name: "@cacheControl", as: "@cache" }]`. A subgraph that
-keeps its own definition can pass it on with `@composeDirective(name: "@cacheControl")` instead, as
-long as the definition matches the one above.
+The import is the only way to opt in. It can be renamed, like
+`import: [{ name: "@cacheControl", as: "@cache" }]`. Linking the spec without importing
+`@cacheControl` doesn't opt in, and using `@cache__cacheControl` is a composition error. A subgraph's
+own `@cacheControl` definition, passed on with `@composeDirective` or not, is an ordinary directive,
+and the router ignores it.
 
 If your subgraph server already turns `@cacheControl` into a `Cache-Control` header, keep it. The
 router's lifetime is never longer than the header's.
@@ -275,6 +281,61 @@ type User
 | `User { plan { tier } }` from C  | 0: `plan` returns `Plan`, which has no hint in C                           |
 | `User { id }` from C             | 60, private                                                                |
 
+#### Interfaces and unions
+
+Interfaces and unions get their hints from the object types behind them, per subgraph. For each
+interface or union in a subgraph:
+
+- `maxAge` is the lowest `maxAge` of its implementations or members, when every one of them has a
+  `maxAge` or says `inheritMaxAge: true`. If one has neither, it gets no `maxAge`.
+- It says `inheritMaxAge: true` when all of them do.
+- It's private when any of them is.
+
+Composition writes an interface's hint into the supergraph, and an interface field gets the lowest
+`maxAge` of the implementations' fields with the same name, private if any is. A union's hint is
+worked out by the router when it loads the supergraph.
+
+```graphql
+interface Media {
+  id: ID!
+  title: String
+}
+
+type Book implements Media @cacheControl(maxAge: 300) {
+  id: ID!
+  title: String
+}
+
+type Movie implements Media @cacheControl(maxAge: 60, scope: PRIVATE) {
+  id: ID!
+  title: String @cacheControl(maxAge: 10)
+}
+```
+
+Here `Media` gets `maxAge: 60` and `PRIVATE`, and `Media.title` gets `maxAge: 10`. So
+`{ media { id } }` is cached for 60 seconds and `{ media { title } }` for 10, both private, whichever
+type comes back. A `Book` behind `media` gets `Movie`'s lifetime.
+
+#### Type extensions
+
+A type's definition and its extensions in one subgraph can each have their own `@cacheControl`.
+Each one covers the fields declared in it:
+
+```graphql
+type User @key(fields: "id") @cacheControl(maxAge: 60) {
+  id: ID!
+  foo: String
+}
+
+extend type User @cacheControl(maxAge: 10, scope: PRIVATE) {
+  bar: String
+}
+```
+
+An entity fetch of `{ foo }` is cached for 60 seconds and shared, `{ bar }` for 10 seconds and
+private, and `{ foo bar }` for 10 seconds and private. When only one of them has `@cacheControl`, or
+all have the same arguments, it's the type's hint for every field.
+
 #### How the router picks the lifetime
 
 These rules only apply to subgraphs that use `@cacheControl`.
@@ -291,8 +352,8 @@ These rules only apply to subgraphs that use `@cacheControl`.
 - **The whole fetch** gets the lowest `maxAge` of everything it selects, and is private if anything
   is `PRIVATE`. The client's response gets the lowest lifetime of everything in it.
 - **Entities.** Each entity is judged by its own `__typename`, so one type at `0` doesn't stop other
-  types in the same fetch from being cached. An interface carries its implementations' hints
-  (composition adds them), but an entity fetched through an interface gets its concrete type's hint.
+  types in the same fetch from being cached. An entity fetched through an interface gets its
+  concrete type's hint, not the interface's.
 - **With the header.** A hint is stored for the lower of it and the `Cache-Control` lifetime. A hint
   alone is enough to store the response, even with no `Cache-Control` header. `PRIVATE` acts like
   `private`. The header can still say no: with `no-store`, `no-cache`, errors, `Set-Cookie` or a
