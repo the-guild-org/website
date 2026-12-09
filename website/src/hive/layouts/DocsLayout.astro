@@ -19,6 +19,12 @@ interface Props {
   /** Absolute canonical URL, when the page is a copy of another one (older majors). */
   canonical?: string;
   currentPath: string;
+  /**
+   * Last commit to the page's source, when this repo tracks it. No
+   * datePublished: the docs moved here from other repos, so their first
+   * commit here is the migration, not when they were written.
+   */
+  dateModified?: string;
   description?: string;
   /** Mount-relative base of the docs tree; other products pass theirs. */
   docsBase?: string;
@@ -45,6 +51,7 @@ interface Props {
 const {
   canonical,
   currentPath,
+  dateModified,
   description,
   docsBase = '/docs',
   docsLabel = 'Docs',
@@ -105,6 +112,7 @@ const articleJsonLd = JSON.stringify({
   '@type': ['Article', 'TechArticle'],
   headline: title,
   description: description ?? title,
+  ...(dateModified && { dateModified }),
   url:
     canonical ??
     new URL(Astro.url.pathname.replace(/\.html$/, '').replace(/(.)\/$/, '$1'), SITE_ORIGIN).href,
