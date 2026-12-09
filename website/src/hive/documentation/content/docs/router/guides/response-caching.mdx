@@ -333,8 +333,10 @@ extend type User @cacheControl(maxAge: 10, scope: PRIVATE) {
 ```
 
 An entity fetch of `{ foo }` is cached for 60 seconds and shared, `{ bar }` for 10 seconds and
-private, and `{ foo bar }` for 10 seconds and private. When only one of them has `@cacheControl`, or
-all have the same arguments, it's the type's hint for every field.
+private, and `{ foo bar }` for 10 seconds and private. A field with its own `@cacheControl` inside
+one of these blocks gets the lower `maxAge` of its own and its block's, and is private if either
+says so. So `bar: String @cacheControl(maxAge: 100)` above still lives 10 seconds. When only one of
+them has `@cacheControl`, or all have the same arguments, it's the type's hint for every field.
 
 #### How the router picks the lifetime
 
