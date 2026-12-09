@@ -41,8 +41,9 @@ const headings = renderedHeadings.map(heading => ({
 const slug = getDocsSlug(entry);
 const currentPath = `/docs${slug ? `/${slug}` : ''}`;
 const data = entry.data as { description?: string; title?: string };
-const sourceExtension = entry.filePath?.match(/\.mdx?$/)?.[0];
-if (!sourceExtension) throw new Error(`Cannot determine source file for docs entry: ${entry.id}`);
+const sourcePath = entry.filePath;
+const sourceExtension = sourcePath?.match(/\.mdx?$/)?.[0];
+if (!sourcePath || !sourceExtension) throw new Error(`Cannot determine source file for docs entry: ${entry.id}`);
 const githubUrl = `https://github.com/the-guild-org/website/blob/master/website/src/hive/documentation/content/docs/${entry.id}${sourceExtension}`;
 const { items: navItems, tree: navTree } = await getDocsNav();
 ---
@@ -52,7 +53,7 @@ const { items: navItems, tree: navTree } = await getDocsNav();
     (entry.body?.length ?? 0) > 60_000 || ((entry.body ?? '').match(/```/g)?.length ?? 0) > 50
   }
   currentPath={currentPath}
-  dateModified={gitDates(entry.filePath, 'src/hive/documentation/content/docs')?.modified}
+  dateModified={gitDates(sourcePath, 'src/hive/documentation/content/docs')?.modified}
   description={data.description}
   githubUrl={githubUrl}
   headings={headings}
