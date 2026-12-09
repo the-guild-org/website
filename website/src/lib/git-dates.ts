@@ -26,7 +26,17 @@ function readDir(dir: string): Map<string, FileDates> {
     if (shallow === 'true') return dates;
     log = execFileSync(
       'git',
-      ['log', '--format=%x00%cI', '--name-only', '--no-renames', '--', dir],
+      // dense-combined lists, for a merge, only the files it changed against
+      // every parent (conflict resolutions), not everything it brought in.
+      [
+        'log',
+        '--format=%x00%cI',
+        '--name-only',
+        '--diff-merges=dense-combined',
+        '--no-renames',
+        '--',
+        dir,
+      ],
       { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
     );
     // Newest commit first: the first date seen for a file is its last
