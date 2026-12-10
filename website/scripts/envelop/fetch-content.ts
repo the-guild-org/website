@@ -83,7 +83,7 @@ function fetchSource(): { dir: string; temporary: boolean } {
 }
 
 const { dir: source, temporary } = fetchSource();
-recordSourceDates('envelop', 'graphql-hive/graphql-yoga', source);
+recordSourceDates('envelop', 'graphql-hive/graphql-yoga', source, SPARSE_PATHS);
 const website = join(source, 'envelop-website');
 
 rmSync(contentDir, { recursive: true, force: true });

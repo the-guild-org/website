@@ -82,7 +82,7 @@ function fetchSource(): string {
 }
 
 const source = fetchSource();
-recordSourceDates('yoga', 'graphql-hive/graphql-yoga', source);
+recordSourceDates('yoga', 'graphql-hive/graphql-yoga', source, SPARSE_PATHS);
 const website = join(source, 'website');
 
 rmSync(contentDir, { recursive: true, force: true });

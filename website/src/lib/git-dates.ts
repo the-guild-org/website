@@ -10,6 +10,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import { parseNameLog } from '../../scripts/lib/content-dates.ts';
 
 export type FileDates = { published: string; modified: string };
 
@@ -30,7 +31,8 @@ function readDir(dir: string): Map<string, FileDates> {
       // every parent (conflict resolutions), not everything it brought in.
       [
         'log',
-        '--format=%x00%cI',
+        '-z',
+        '--format=%x01%cI',
         '--name-only',
         '--diff-merges=dense-combined',
         '--no-renames',
@@ -41,17 +43,11 @@ function readDir(dir: string): Map<string, FileDates> {
     );
     // Newest commit first: the first date seen for a file is its last
     // change, the last one seen is when it was added.
-    for (const block of log.split('\0').slice(1)) {
-      const [date, ...files] = block.trim().split('\n');
-      const day = date?.slice(0, 10);
-      if (!day) continue;
-      for (const file of files) {
-        if (!file) continue;
-        const absolute = path.join(root, file);
-        const existing = dates.get(absolute);
-        if (existing) existing.published = day;
-        else dates.set(absolute, { published: day, modified: day });
-      }
+    for (const [file, day] of parseNameLog(log)) {
+      const absolute = path.join(root, file);
+      const existing = dates.get(absolute);
+      if (existing) existing.published = day;
+      else dates.set(absolute, { published: day, modified: day });
     }
   } catch {
     return dates;

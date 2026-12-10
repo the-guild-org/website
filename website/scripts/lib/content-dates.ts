@@ -11,14 +11,38 @@
  * its pages simply carry no date.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const outputDir = fileURLToPath(new URL('../../src/generated/content-dates', import.meta.url));
 
-/** Repo-relative path → day of its last commit, for markdown sources. */
-export function readSourceDates(repoDir: string): Record<string, string> | undefined {
+/**
+ * Parses `git log -z --format=%x01%cI --name-only`: each commit is \x01 and
+ * its date, then its paths, all NUL-terminated (the first path after a
+ * newline). NUL-delimited paths are literal: no quoting of non-ASCII names.
+ * Yields [path, day] newest commit first.
+ */
+export function* parseNameLog(log: string): Generator<[string, string]> {
+  let day: string | undefined;
+  for (const token of log.split('\0')) {
+    if (token.startsWith('\x01')) {
+      day = token.slice(1, 11);
+      continue;
+    }
+    const path = token.replace(/^\n/, '');
+    if (path && day) yield [path, day];
+  }
+}
+
+/**
+ * Repo-relative path → day of its last commit, for the markdown files under
+ * `paths` (the fetch's sparse-checkout patterns, root-anchored, globs allowed).
+ */
+export function readSourceDates(
+  repoDir: string,
+  paths: string[],
+): Record<string, string> | undefined {
   try {
     const shallow = execFileSync('git', ['-C', repoDir, 'rev-parse', '--is-shallow-repository'], {
       encoding: 'utf8',
@@ -28,31 +52,30 @@ export function readSourceDates(repoDir: string): Record<string, string> | undef
       encoding: 'utf8',
     }).trim();
     if (prefix) return undefined; // not the repository root
+    // Each pattern as itself and as a directory, so `website/content` covers its tree.
+    const pathspecs = paths.flatMap(path => [`:(glob)${path}`, `:(glob)${path}/**`]);
     const log = execFileSync(
       'git',
       [
         '-C',
         repoDir,
         'log',
-        '--format=%x00%cI',
+        '-z',
+        '--format=%x01%cI',
         '--name-only',
         // For a merge, only the files it changed against every parent.
         '--diff-merges=dense-combined',
         '--no-renames',
         'HEAD',
         '--',
-        '*.md',
-        '*.mdx',
+        ...pathspecs,
       ],
       { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },
     );
     const files: Record<string, string> = {};
     // Newest first: the first date seen for a path is its last change.
-    for (const block of log.split('\0').slice(1)) {
-      const [date, ...paths] = block.trim().split('\n');
-      const day = date?.slice(0, 10);
-      if (!day) continue;
-      for (const path of paths) if (path && !(path in files)) files[path] = day;
+    for (const [path, day] of parseNameLog(log)) {
+      if (/\.mdx?$/.test(path) && !(path in files)) files[path] = day;
     }
     return files;
   } catch {
@@ -60,13 +83,26 @@ export function readSourceDates(repoDir: string): Record<string, string> | undef
   }
 }
 
-/** Writes the manifest for one fetch; `repo` is "owner/name" as GitHub URLs spell it. */
-export function recordSourceDates(name: string, repo: string, repoDir: string): void {
-  const files = readSourceDates(repoDir);
+/**
+ * Writes the manifest for one fetch; `repo` is "owner/name" as GitHub URLs
+ * spell it, `paths` what the fetch copies. Fetches sharing a repository
+ * (Yoga and Envelop) copy disjoint markdown, so their manifests never
+ * disagree about a file even when built from different refs.
+ */
+export function recordSourceDates(
+  name: string,
+  repo: string,
+  repoDir: string,
+  paths: string[],
+): void {
+  const manifest = join(outputDir, `${name}.json`);
+  const files = readSourceDates(repoDir, paths);
   if (!files) {
+    // A manifest from an earlier fetch would date this content wrongly.
+    rmSync(manifest, { force: true });
     console.log(`[${name}] no git history in the source; its pages get no dateModified`);
     return;
   }
   mkdirSync(outputDir, { recursive: true });
-  writeFileSync(join(outputDir, `${name}.json`), `${JSON.stringify({ repo, files })}\n`);
+  writeFileSync(manifest, `${JSON.stringify({ repo, files })}\n`);
 }

@@ -80,7 +80,7 @@ function fetchSource(): { dir: string; temporary: boolean } {
 }
 
 const { dir: source, temporary } = fetchSource();
-recordSourceDates('inspector', 'graphql-hive/graphql-inspector', source);
+recordSourceDates('inspector', 'graphql-hive/graphql-inspector', source, SPARSE_PATHS);
 const website = join(source, 'website');
 
 rmSync(contentDir, { recursive: true, force: true });

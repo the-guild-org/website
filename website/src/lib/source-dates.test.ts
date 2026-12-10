@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
+import { parseNameLog } from '../../scripts/lib/content-dates.ts';
 import { sourceDateModified } from './source-dates';
 
 // CI's test job checks out one commit; without history there is no date, by design.
@@ -25,5 +26,18 @@ describe('sourceDateModified', () => {
     ).toBeUndefined();
     expect(sourceDateModified('https://example.com/file.md')).toBeUndefined();
     expect(sourceDateModified(undefined)).toBeUndefined();
+  });
+});
+
+describe('parseNameLog', () => {
+  it('reads NUL-delimited paths literally, newest commit first', () => {
+    const log =
+      '\x012026-12-10T10:00:00+00:00\0\ndocs/café.mdx\0docs/a b.md\0' +
+      '\x012026-11-01T10:00:00+00:00\0\ndocs/café.mdx\0';
+    expect([...parseNameLog(log)]).toEqual([
+      ['docs/café.mdx', '2026-12-10'],
+      ['docs/a b.md', '2026-12-10'],
+      ['docs/café.mdx', '2026-11-01'],
+    ]);
   });
 });
