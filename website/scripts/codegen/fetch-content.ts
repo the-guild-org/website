@@ -97,7 +97,12 @@ interface PluginEntry {
 }
 
 const source = fetchSource();
-recordSourceDates('codegen', 'dotansimha/graphql-code-generator', source, SPARSE_PATHS);
+recordSourceDates('codegen', {
+  repo: 'dotansimha/graphql-code-generator',
+  mount: '/graphql/codegen',
+  repoDir: source,
+  paths: SPARSE_PATHS,
+});
 const website = join(source, 'website');
 
 rmSync(contentDir, { recursive: true, force: true });

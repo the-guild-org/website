@@ -83,7 +83,6 @@ function fetchSource(): { dir: string; temporary: boolean } {
 }
 
 const { dir: source, temporary } = fetchSource();
-recordSourceDates('envelop', 'graphql-hive/graphql-yoga', source, SPARSE_PATHS);
 const website = join(source, 'envelop-website');
 
 rmSync(contentDir, { recursive: true, force: true });
@@ -106,6 +105,7 @@ writeFileSync(
 // Readmes that live in this repo are read straight from the checkout; the
 // ones in other repositories are fetched by fetch-plugins.ts.
 const readmes: Record<string, string> = {};
+const readmePaths: string[] = [];
 let missing = 0;
 const sourceReal = realpathSync(source);
 for (const [key, plugin] of Object.entries(registry.plugins)) {
@@ -125,8 +125,17 @@ for (const [key, plugin] of Object.entries(registry.plugins)) {
     console.warn(`readme missing for ${key}: ${readme.path}`);
     continue;
   }
+  readmePaths.push(inside);
   readmes[key] = absolutizeReadmeLinks(readFileSync(file, 'utf8'), REPO_SLUG, readme.path);
 }
+// Dates for what this fetch read: its sparse paths plus the same-repo
+// readmes the registry names (a local checkout may have them elsewhere).
+recordSourceDates('envelop', {
+  repo: 'graphql-hive/graphql-yoga',
+  mount: '/graphql/envelop',
+  repoDir: source,
+  paths: [...SPARSE_PATHS, ...readmePaths],
+});
 writeFileSync(join(generatedDir, 'readmes.json'), `${JSON.stringify(readmes, null, 2)}\n`);
 
 if (temporary) rmSync(source, { recursive: true, force: true });

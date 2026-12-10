@@ -99,10 +99,12 @@ for (const product of await selectedProducts()) {
   const contentDir = join(projectDir, 'src/products', product.slug, 'content');
   const publicDir = join(projectDir, 'public/graphql', product.slug);
   const { dir: source, temporary } = fetchSource(product);
-  recordSourceDates(product.slug, product.repo, source, [
-    ...SPARSE_PATHS,
-    ...(product.changelog ? [product.changelog] : []),
-  ]);
+  recordSourceDates(product.slug, {
+    repo: product.repo,
+    mount: `/graphql/${product.slug}`,
+    repoDir: source,
+    paths: [...SPARSE_PATHS, ...(product.changelog ? [product.changelog] : [])],
+  });
   const website = join(source, 'website');
 
   try {

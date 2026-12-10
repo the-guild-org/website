@@ -92,7 +92,12 @@ function fetchSource(): string {
 }
 
 const source = fetchSource();
-recordSourceDates('mesh', 'ardatan/graphql-mesh', source, SPARSE_PATHS);
+recordSourceDates('mesh', {
+  repo: 'ardatan/graphql-mesh',
+  mount: '/graphql/mesh',
+  repoDir: source,
+  paths: SPARSE_PATHS,
+});
 const website = join(source, 'website');
 
 rmSync(contentDir, { recursive: true, force: true });

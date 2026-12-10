@@ -5,7 +5,8 @@
  * blobs but with history, so this is one `git log` of commits and trees.
  *
  * Writes src/generated/content-dates/<name>.json (gitignored):
- *   { "repo": "owner/name", "files": { "<repo-relative path>": "YYYY-MM-DD" } }
+ *   { "repo": "owner/name", "mount": "/graphql/<site>",
+ *     "files": { "<repo-relative path>": "YYYY-MM-DD" } }
  * DocsLayout reads it back by the page's GitHub source URL
  * (src/lib/source-dates.ts). A shallow or non-git source writes nothing, and
  * its pages simply carry no date.
@@ -84,16 +85,20 @@ export function readSourceDates(
 }
 
 /**
- * Writes the manifest for one fetch; `repo` is "owner/name" as GitHub URLs
- * spell it, `paths` what the fetch copies. Fetches sharing a repository
- * (Yoga and Envelop) copy disjoint markdown, so their manifests never
- * disagree about a file even when built from different refs.
+ * Writes the manifest for one fetch: `repo` is "owner/name" as GitHub URLs
+ * spell it, `mount` the site path its pages live under, `paths` what the
+ * fetch reads. Fetches can share a repository at different refs (Yoga and
+ * Envelop, which both read Envelop's changelogs), so a page takes its date
+ * from the manifest of its own mount first.
  */
 export function recordSourceDates(
   name: string,
-  repo: string,
-  repoDir: string,
-  paths: string[],
+  {
+    repo,
+    mount,
+    repoDir,
+    paths,
+  }: { repo: string; mount: string; repoDir: string; paths: string[] },
 ): void {
   const manifest = join(outputDir, `${name}.json`);
   const files = readSourceDates(repoDir, paths);
@@ -104,5 +109,5 @@ export function recordSourceDates(
     return;
   }
   mkdirSync(outputDir, { recursive: true });
-  writeFileSync(manifest, `${JSON.stringify({ repo, files })}\n`);
+  writeFileSync(manifest, `${JSON.stringify({ repo, mount, files })}\n`);
 }

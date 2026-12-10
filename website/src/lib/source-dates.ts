@@ -18,23 +18,28 @@ const THIS_REPO = 'the-guild-org/website';
 // Builds run from website/; import.meta.url would name the bundled chunk.
 const MANIFEST_DIR = path.resolve('src/generated/content-dates');
 
-let fetched: Map<string, Record<string, string>> | undefined;
+type Manifest = { mount: string; files: Record<string, string> };
 
-function fetchedDates(): Map<string, Record<string, string>> {
+let fetched: Map<string, Manifest[]> | undefined;
+
+/** Manifests by repository; several fetches can share one (Yoga and Envelop). */
+function fetchedDates(): Map<string, Manifest[]> {
   if (fetched) return fetched;
   fetched = new Map();
   if (!existsSync(MANIFEST_DIR)) return fetched;
-  for (const file of readdirSync(MANIFEST_DIR)) {
+  for (const file of readdirSync(MANIFEST_DIR).sort()) {
     if (!file.endsWith('.json')) continue;
-    const { repo, files } = JSON.parse(readFileSync(path.join(MANIFEST_DIR, file), 'utf8')) as {
-      repo: string;
-      files: Record<string, string>;
-    };
-    // Several fetches can share a repository (Yoga and Envelop).
-    fetched.set(repo.toLowerCase(), { ...fetched.get(repo.toLowerCase()), ...files });
+    const { repo, mount, files } = JSON.parse(
+      readFileSync(path.join(MANIFEST_DIR, file), 'utf8'),
+    ) as { repo: string; mount: string; files: Record<string, string> };
+    const key = repo.toLowerCase();
+    fetched.set(key, [...(fetched.get(key) ?? []), { mount, files }]);
   }
   return fetched;
 }
+
+const underMount = (pagePath: string, mount: string) =>
+  pagePath === mount || pagePath.startsWith(`${mount}/`);
 
 let repoRoot: string | null | undefined;
 
@@ -49,7 +54,14 @@ function thisRepoRoot(): string | null {
   return repoRoot;
 }
 
-export function sourceDateModified(githubUrl: string | undefined): string | undefined {
+/**
+ * `pagePath` (the page's URL path) picks the manifest of the fetch that built
+ * the page when two fetches read the same repository, possibly at different refs.
+ */
+export function sourceDateModified(
+  githubUrl: string | undefined,
+  pagePath = '',
+): string | undefined {
   const match = githubUrl?.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/blob\/[^/]+\/(.+)$/);
   if (!match) return undefined;
   const repo = match[1]!.toLowerCase();
@@ -60,5 +72,9 @@ export function sourceDateModified(githubUrl: string | undefined): string | unde
     // One history read for all of website/, shared by every page.
     return gitDates(path.join(root, file), path.join(root, 'website'))?.modified;
   }
-  return fetchedDates().get(repo)?.[file];
+  const manifests = fetchedDates().get(repo) ?? [];
+  const own = manifests.filter(manifest => underMount(pagePath, manifest.mount));
+  return own.length > 0
+    ? own.find(manifest => file in manifest.files)?.files[file]
+    : manifests.find(manifest => file in manifest.files)?.files[file];
 }
