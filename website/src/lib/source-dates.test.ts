@@ -1,8 +1,14 @@
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { sourceDateModified } from './source-dates';
 
+// CI's test job checks out one commit; without history there is no date, by design.
+const shallow =
+  execFileSync('git', ['rev-parse', '--is-shallow-repository'], { encoding: 'utf8' }).trim() !==
+  'false';
+
 describe('sourceDateModified', () => {
-  it("dates this repository's files from their last commit", () => {
+  it.skipIf(shallow)("dates this repository's files from their last commit", () => {
     expect(
       sourceDateModified(
         'https://github.com/the-guild-org/website/blob/master/website/src/lib/git-dates.ts',
