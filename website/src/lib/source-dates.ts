@@ -18,7 +18,7 @@ const THIS_REPO = 'the-guild-org/website';
 // Builds run from website/; import.meta.url would name the bundled chunk.
 const MANIFEST_DIR = path.resolve('src/generated/content-dates');
 
-type Manifest = { mount: string; files: Record<string, string> };
+export type Manifest = { mount: string; files: Record<string, string> };
 
 let fetched: Map<string, Manifest[]> | undefined;
 
@@ -41,6 +41,20 @@ function fetchedDates(): Map<string, Manifest[]> {
 const underMount = (pagePath: string, mount: string) =>
   pagePath === mount || pagePath.startsWith(`${mount}/`);
 
+/**
+ * A fetched file's date, only from the manifest of the fetch that built the
+ * page (the one whose mount contains it). Never another fetch's: two fetches
+ * can read one repository at different refs, and a fetch without history
+ * writes no manifest, so its pages get no date rather than a borrowed one.
+ */
+export function manifestDate(
+  manifests: Manifest[],
+  file: string,
+  pagePath: string,
+): string | undefined {
+  return manifests.find(manifest => underMount(pagePath, manifest.mount))?.files[file];
+}
+
 let repoRoot: string | null | undefined;
 
 function thisRepoRoot(): string | null {
@@ -56,7 +70,7 @@ function thisRepoRoot(): string | null {
 
 /**
  * `pagePath` (the page's URL path) picks the manifest of the fetch that built
- * the page when two fetches read the same repository, possibly at different refs.
+ * the page; see manifestDate.
  */
 export function sourceDateModified(
   githubUrl: string | undefined,
@@ -72,9 +86,5 @@ export function sourceDateModified(
     // One history read for all of website/, shared by every page.
     return gitDates(path.join(root, file), path.join(root, 'website'))?.modified;
   }
-  const manifests = fetchedDates().get(repo) ?? [];
-  const own = manifests.filter(manifest => underMount(pagePath, manifest.mount));
-  return own.length > 0
-    ? own.find(manifest => file in manifest.files)?.files[file]
-    : manifests.find(manifest => file in manifest.files)?.files[file];
+  return manifestDate(fetchedDates().get(repo) ?? [], file, pagePath);
 }
