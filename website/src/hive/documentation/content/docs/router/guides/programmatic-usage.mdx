@@ -322,6 +322,8 @@ let response = router
 
 The router looks the id up in the configured storage. The configured `selectors` don't apply to it: they say where an HTTP request carries the id, and here the application names it. An id in `extensions` is found through the selectors, as over HTTP.
 
+The router doesn't see a request body here, so it can't read a `documentId` field from one. An application that takes the id from its clients that way passes it to `ExecutionRequest::document_id`, as the [Axum example](#example-an-axum-server) does.
+
 ## Choosing the supergraph
 
 An operation runs against the router's configured supergraph. `ExecutionRequest::supergraph` runs it against another one, which is how an application serves several graphs, or several versions of one, from a single router:
@@ -439,10 +441,12 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct GraphQLRequest {
-    query: String,
+    query: Option<String>,
+    document_id: Option<String>,
     operation_name: Option<String>,
-    #[serde(default)]
-    variables: HashMap<String, sonic_rs::Value>,
+    // `Option`, so that `null` is taken as it is over HTTP: as nothing
+    variables: Option<HashMap<String, sonic_rs::Value>>,
+    extensions: Option<HashMap<String, sonic_rs::Value>>,
 }
 
 #[tokio::main]
@@ -477,12 +481,24 @@ async fn graphql(State(router): State<Router>, headers: HeaderMap, body: Bytes) 
         Err(err) => return (StatusCode::BAD_REQUEST, err.to_string()).into_response(),
     };
 
-    let mut execution = ExecutionRequest::new(request.query)
-        .variables(request.variables)
-        // JWT authentication, header propagation and plugins read these
-        .headers(headers);
+    let mut execution = match (request.query, request.document_id) {
+        // with both, the text is used: under `require_id` the router refuses it
+        (Some(query), _) => ExecutionRequest::new(query),
+        // a persisted document, by the id in the body
+        (None, Some(document_id)) => ExecutionRequest::document_id(document_id),
+        // neither: the router looks for an id in `extensions`, and responds with an error
+        // when there's none
+        (None, None) => ExecutionRequest::default(),
+    }
+    .variables(request.variables.unwrap_or_default())
+    // JWT authentication, header propagation and plugins read these
+    .headers(headers);
     if let Some(operation_name) = request.operation_name {
         execution = execution.operation_name(operation_name);
+    }
+    // persisted document ids (`extensions.persistedQuery.sha256Hash`) and plugins read these
+    if let Some(extensions) = request.extensions {
+        execution = execution.extensions(extensions);
     }
 
     match router.execute(execution).await {
