@@ -1,0 +1,543 @@
+---
+title: "Programmatic Usage"
+description:
+  Run Hive Router inside your own Rust application, without its HTTP server. Build a router on your
+  Tokio runtime and run GraphQL operations in-process through the router's full pipeline.
+---
+
+import { Callout } from "@hive/design-system/hive-components/callout";
+
+Hive Router can run inside another Rust application, without its own HTTP server. The application builds a `Router` from a config, and runs GraphQL operations on it with a function call:
+
+```rust
+let router = hive_router::Router::builder(config).build().await?;
+
+let response = router
+    .execute(
+        ExecutionRequest::new("query User($id: ID!) { user(id: $id) { name } }")
+            .variable("id", "1")
+            .headers(headers),
+    )
+    .await?;
+```
+
+An operation goes through the same pipeline as a request to the router's HTTP endpoint: authentication, authorization, plugins, coprocessors, persisted documents, query planning, execution against the subgraphs, and usage reporting.
+
+Use it when:
+
+- your application already has an HTTP server, such as an Axum one, and the federated graph should be one of its routes
+- your application calls the graph itself, from a background job or another API, and a network hop to a router isn't worth it
+- you need a transport or a request lifecycle the router's HTTP server doesn't give you
+
+<Callout type="info">
+  This is an API of the [`hive-router`](https://crates.io/crates/hive-router)
+  Rust crate. To run the router as a standalone server, see [Getting
+  Started](/docs/router/getting-started). To change what the standalone router
+  does, see [Customizations](/docs/router/customizations).
+</Callout>
+
+## Quick start
+
+Add the crate, Tokio, and a `tracing` subscriber for the router's logs:
+
+```toml title="Cargo.toml"
+[dependencies]
+hive-router = "<HIVE_ROUTER_VERSION>" # see https://crates.io/crates/hive-router for latest version
+tokio = { version = "1", features = ["full"] }
+tracing-subscriber = "0.3"
+```
+
+Point a config at your supergraph:
+
+```yaml title="router.config.yaml"
+supergraph:
+  source: file
+  path: ./supergraph.graphql
+```
+
+Then build a router and run an operation:
+
+```rust title="src/main.rs"
+use std::time::Duration;
+
+use hive_router::{config::load_config, ExecutionRequest, Router};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // the router's logs go to the application's subscriber
+    tracing_subscriber::fmt::init();
+
+    // rustls has one crypto provider per process, so the application installs it
+    hive_router::init_rustls_crypto_provider();
+
+    // reads `router.config.yaml` from the working directory
+    let config = load_config(None)?;
+    let router = Router::builder(config).build().await?;
+
+    // the supergraph loads in the background
+    while !router.is_ready() {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    let response = router
+        .execute(ExecutionRequest::new("{ __typename }"))
+        .await?;
+    println!("{} {}", response.status, String::from_utf8_lossy(&response.body));
+
+    router.shutdown().await;
+    Ok(())
+}
+```
+
+```text
+200 OK {"data":{"__typename":"Query"}}
+```
+
+## How it runs
+
+- **Your Tokio runtime.** `build` has to be called from within a Tokio runtime, multi-threaded or current-thread. The router creates no Tokio runtime of its own.
+- **Operations run where you call them.** `execute` runs the operation on the task that awaits it, with no hop to another thread. `Router` is `Clone + Send + Sync` and `execute` returns a `Send` future, so it works in any handler and on any spawned task.
+- **One thread for background work.** Each router owns one thread, named `hive-router`. Its startup and background work run there: supergraph polling, JWKS refresh, usage reporting, and the [background tasks](/docs/router/customizations/plugin-system/execution-and-lifecycle#background-tasks) plugins register.
+- **Build once, clone freely.** A `Router` is cheap to clone, and every clone is the same router. Its config is kept for the life of the process, so build a router at startup and share it, rather than building one per request.
+- **One crypto provider per process.** rustls takes a single crypto provider for the whole process, so the router doesn't install one. The application does, before `build`, which fails with `RouterBuildError::NoCryptoProvider` when there's none. See [Crypto backend](#crypto-backend).
+- **Your logging.** The router installs no `tracing` subscriber and no global OpenTelemetry providers. Its logs go to the subscriber the application installed. Without one they go nowhere, including the reason a supergraph didn't load. See [Tracing and logs](#tracing-and-logs).
+- **Your allocator.** The standalone router sets a global allocator with `hive_router::configure_global_allocator!()`. An embedded router uses the application's, and the application can call the same macro to get the router's.
+
+## What runs for an operation
+
+`execute` runs the same pipeline as an HTTP request to the router's GraphQL endpoint, from the GraphQL params on:
+
+- Client identification and [JWT authentication](/docs/router/security/jwt-authentication), from the headers you pass
+- [Plugin](/docs/router/customizations/plugin-system) hooks, from `on_graphql_params` on: parse, validation, analysis, query plan, execute, subgraph execute, subgraph HTTP request and `on_graphql_error`
+- [Coprocessor](/docs/router/customizations/coprocessors/stages-and-protocol#stages) stages `graphql.request`, `graphql.analysis` and `graphql.response`
+- [Persisted documents](/docs/router/security/persisted-documents), including `require_id`
+- Parsing, validation (including operation limits) and normalization, with their caches
+- Introspection policy and [authorization](/docs/router/security/authorization)
+- Progressive override
+- Query planning and execution against the subgraphs, including [demand control](/docs/router/security/demand-control)
+- [Header propagation](/docs/router/guides/header-manipulation) and response header rules
+- The router's `request_timeout`, and inbound request deduplication
+- [Usage reporting](/docs/router/observability/usage_reporting) and metrics
+
+Plugins and coprocessors see the operation as a `POST` to the configured GraphQL endpoint.
+
+These belong to the router's HTTP server, so they don't run, and the application handles them:
+
+- [CORS](/docs/router/security/cors) and [CSRF prevention](/docs/router/security/csrf)
+- Content negotiation: the response is always `application/graphql-response+json`
+- Request body reading, decompression and size limits
+- HTTP server metrics, the [health and readiness endpoints](/docs/router/observability/probes), and the landing page
+- The `on_http_request` plugin hook
+- Coprocessor stages `router.request` and `router.response`
+
+## Configuration
+
+The router takes the same config as the standalone router. `load_config` reads it from a file:
+
+```rust
+use hive_router::config::load_config;
+
+// `router.config.yaml` (or `.yml`, `.json`, `.json5`) in the working directory
+let config = load_config(None)?;
+
+// or a file you name
+let config = load_config(Some("./config/router.yaml".to_string()))?;
+```
+
+`HiveRouterConfig::parse_yaml` parses it from a string, which fits an application that builds its config in code:
+
+```rust
+use hive_router::config::HiveRouterConfig;
+
+let yaml = r#"
+supergraph:
+  source: file
+  path: ./supergraph.graphql
+"#;
+
+// only what the YAML says, with its `from_env` placeholders resolved
+let config = HiveRouterConfig::parse_yaml(yaml, false, true)?;
+```
+
+A config file gets the router's [environment variable overrides](/docs/router/configuration/environment-variables) (`PORT`, `LOG_LEVEL`, `HIVE_CDN_ENDPOINT` and the others) applied on top of it. An application may have those variables set for something else, so `parse_yaml` takes a flag for them, and one for the [`from_env` placeholders](/docs/router/configuration/environment-variables#setting-any-config-value-from-an-environment-variable) a config has:
+
+| `with_env_overrides` | `with_from_env` | The config is                                        |
+| -------------------- | --------------- | ---------------------------------------------------- |
+| `true`               | `true`          | the YAML with the overrides on top, as a config file |
+| `false`              | `true`          | the YAML, with its `from_env` placeholders resolved  |
+| `false`              | `false`         | the YAML as it's written                             |
+
+Settings that configure the router's HTTP server, such as `http.port` and `cors`, have no effect.
+
+### Plugins
+
+Register the plugins the config can enable, as you would for a custom router binary:
+
+```rust
+use hive_router::{PluginRegistry, Router};
+
+let router = Router::builder(config)
+    .plugins(PluginRegistry::new().register::<MyPlugin>())
+    .build()
+    .await?;
+```
+
+```yaml title="router.config.yaml"
+plugins:
+  my_plugin:
+    enabled: true
+```
+
+<Callout type="warning">
+  Plugin hooks run on the application's runtime here, not on ntex's, so a hook
+  that calls `ntex::rt::spawn` panics. Background tasks a plugin registers run
+  on the router's thread, and aren't affected.
+</Callout>
+
+## Running operations
+
+### The request
+
+`ExecutionRequest` holds what a GraphQL request over HTTP carries:
+
+```rust
+use hive_router::ExecutionRequest;
+
+let request = ExecutionRequest::new("query User($id: ID!) { user(id: $id) { name } }")
+    .operation_name("User")
+    .variable("id", "1")
+    .headers(headers);
+
+let response = router.execute(request).await?;
+```
+
+`variables` and `extensions` take a whole map:
+
+```rust
+use std::collections::HashMap;
+
+use hive_router::sonic_rs::json;
+
+let variables = HashMap::from([("id".to_string(), json!("1"))]);
+let extensions = HashMap::from([("tenant".to_string(), json!({ "id": "acme" }))]);
+
+let request = ExecutionRequest::new("query User($id: ID!) { user(id: $id) { name } }")
+    .variables(variables)
+    .extensions(extensions);
+```
+
+### The response
+
+The response is what an HTTP client would get, in the [GraphQL over HTTP](https://graphql.github.io/graphql-over-http/draft/) format: a `status`, the `headers` (with the `content-type` `application/graphql-response+json`), and the `body` as bytes.
+
+`json` deserializes the body:
+
+```rust
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct UserResponse {
+    data: Option<UserData>,
+}
+
+#[derive(Deserialize)]
+struct UserData {
+    user: Option<User>,
+}
+
+#[derive(Deserialize)]
+struct User {
+    name: String,
+}
+
+if response.status.is_success() {
+    let body: UserResponse = response.json()?;
+    if let Some(user) = body.data.and_then(|data| data.user) {
+        println!("{}", user.name);
+    }
+}
+```
+
+An application that serves the response to its own clients passes the status, headers and body on as they are. See the [Axum example](#example-an-axum-server).
+
+### Errors
+
+Errors of the pipeline are responses, with the status the router's HTTP server would use: a validation error is a `400`, a failed authentication a `401`, a timeout a `504`. `execute` returns `Err` only when there's no response to give:
+
+```rust
+use hive_router::ExecuteError;
+
+match router.execute(request).await {
+    // a GraphQL response, with the status the router's HTTP server would use
+    Ok(response) => println!("{}", response.status),
+    // `Router::shutdown` was called
+    Err(ExecuteError::ShutDown) => println!("shutting down"),
+    // a plugin or coprocessor ended the operation with a streamed body
+    Err(err) => println!("no response: {err}"),
+}
+```
+
+### Headers and authentication
+
+The headers you pass are the operation's request headers. JWT authentication, client identification, header propagation rules, progressive override labels, trace propagation and plugins read them as they would an HTTP request's.
+
+A server passes the headers of its own request on. An application that calls the graph itself builds them:
+
+```rust
+let mut headers = http::HeaderMap::new();
+headers.insert(
+    http::header::AUTHORIZATION,
+    format!("Bearer {token}").parse()?,
+);
+
+let request = ExecutionRequest::new("{ me { name } }").headers(headers);
+```
+
+`headers` takes ntex's `HeaderMap`. An `http::HeaderMap` converts into it, which copies each value.
+
+### From a background task
+
+A clone of the router can go anywhere a `Send` value can:
+
+```rust
+let router = router.clone();
+tokio::spawn(async move {
+    let response = router
+        .execute(ExecutionRequest::new("{ topProducts { name } }"))
+        .await;
+});
+```
+
+## Persisted documents
+
+[`persisted_documents`](/docs/router/security/persisted-documents) applies as it does over HTTP. With `require_id: true`, an operation sent as text gets the `PERSISTED_DOCUMENT_ID_REQUIRED` error response, so an application that passes its clients' operations on keeps its safelist.
+
+`ExecutionRequest::document_id` runs a persisted document by its id:
+
+```rust
+let response = router
+    .execute(ExecutionRequest::document_id("sha256:abc123").variable("id", "1"))
+    .await?;
+```
+
+The router looks the id up in the configured storage. The configured `selectors` don't apply to it: they say where an HTTP request carries the id, and here the application names it. An id in `extensions` is found through the selectors, as over HTTP.
+
+## Choosing the supergraph
+
+An operation runs against the router's configured supergraph. `ExecutionRequest::supergraph` runs it against another one, which is how an application serves several graphs, or several versions of one, from a single router:
+
+```rust
+use hive_router::plugins::hooks::on_supergraph_load::{Supergraph, SupergraphOptions};
+
+// the supergraph takes the router's settings: traffic shaping, header rules and the others
+let options = SupergraphOptions::try_from(&config)?;
+let router = Router::builder(config).build().await?;
+
+// keep it for as long as operations should use it, in the application's state for example
+let tenant_a = Supergraph::from_sdl("tenant-a", &sdl, options)?;
+
+let response = router
+    .execute(ExecutionRequest::new("{ __typename }").supergraph(&tenant_a))
+    .await?;
+```
+
+- `supergraph` takes a `&Supergraph`, or a snapshot of one (`supergraph.snapshot()`). The router caches what it builds for a `Supergraph` until it's dropped.
+- `SupergraphOptions::default()` doesn't inherit the router's settings. See [Supergraph-bound configuration](/docs/router/supergraph#supergraph-bound-configuration).
+- Over HTTP, a [plugin picks the supergraph](/docs/router/supergraph#from-a-custom-plugin) per request with `set_supergraph` in `on_http_request`. That hook doesn't run in-process, so the application picks it.
+
+With `supergraph.source: plugin`, the router has no supergraph of its own. It's ready as soon as it's built, every operation has to bring a supergraph, and one without it gets `503 Service Unavailable`:
+
+```yaml title="router.config.yaml"
+supergraph:
+  source: plugin
+```
+
+## Readiness and shutdown
+
+`build` returns once plugins are initialized and background tasks are running. The configured supergraph loads in the background after that, and `Router::is_ready` reports when it has. Until then, `execute` responds with `503 Service Unavailable` and a `Retry-After` header, as the router's HTTP server does.
+
+Use it for the application's readiness probe:
+
+```rust
+async fn ready(State(router): State<Router>) -> StatusCode {
+    if router.is_ready() {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    }
+}
+```
+
+A supergraph the router can't use is logged as an error and not loaded: the one before it keeps serving, and when there's none, the router stays not ready.
+
+`shutdown` stops the router gracefully:
+
+```rust
+router.shutdown().await;
+```
+
+1. `execute` returns `ExecuteError::ShutDown` from the moment it's called.
+2. The running operations get [`http.shutdown_timeout`](/docs/router/configuration/http#shutdown_timeout) to finish.
+3. The background tasks stop, telemetry is flushed, and the plugins' `on_shutdown` runs.
+
+Call it after your own server has stopped taking requests. Dropping the last clone of a `Router` stops it too, without waiting for any of this.
+
+## Tracing and logs
+
+The router's logs go to the `tracing` subscriber the application installed, with the router's [log targets](/docs/router/observability/logging#log-targets).
+
+The router creates no spans of its own by default. `spans` turns them on:
+
+```rust
+let router = Router::builder(config).spans(true).build().await?;
+```
+
+- The spans are the ones the HTTP server creates for an operation: the operation, its parsing, validation, planning and execution, and each subgraph request.
+- They go to the application's subscriber, with the target `hive-router`, under the span that's current when `execute` is called.
+- The setting belongs to that router, and doesn't change other routers in the process.
+
+Requests to subgraphs and coprocessors continue a trace, with spans on or off:
+
+- The trace of the current span, when the router can read it. That needs the application to use the router's versions of `opentelemetry` and `tracing-opentelemetry`. The crate re-exports the first as `hive_router::opentelemetry`.
+- Otherwise, the trace the passed headers name: `traceparent`, or whichever format [`telemetry.tracing.propagation`](/docs/router/observability/tracing#propagation) enables. This works with any OpenTelemetry version, and without OpenTelemetry.
+
+So a server that passes its request's headers on continues its client's trace. An application that wants subgraph spans under its own span, whatever its versions, injects its trace context into the headers it passes.
+
+<Callout type="info">
+  The trace exporters of `telemetry.tracing` and the Prometheus endpoint belong
+  to the standalone router. An embedded router skips them with a warning: export
+  spans from the application's own subscriber. Metrics exporters still run.
+</Callout>
+
+## Example: an Axum server
+
+This server serves GraphQL at `POST /graphql` and a readiness probe at `GET /ready`, and shuts the router down after itself:
+
+```toml title="Cargo.toml"
+[dependencies]
+hive-router = "<HIVE_ROUTER_VERSION>" # see https://crates.io/crates/hive-router for latest version
+axum = "0.8"
+http = "1"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["full"] }
+tracing-subscriber = "0.3"
+```
+
+```rust title="src/main.rs"
+use std::collections::HashMap;
+
+use axum::{
+    body::{Body, Bytes},
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use hive_router::{config::load_config, sonic_rs, ExecutionRequest, Router};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphQLRequest {
+    query: String,
+    operation_name: Option<String>,
+    #[serde(default)]
+    variables: HashMap<String, sonic_rs::Value>,
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // the router's logs go to this subscriber
+    tracing_subscriber::fmt::init();
+    // rustls has one crypto provider per process, so the application installs it
+    hive_router::init_rustls_crypto_provider();
+
+    let router = Router::builder(load_config(None)?).build().await?;
+
+    let app = axum::Router::new()
+        .route("/graphql", post(graphql))
+        .route("/ready", get(ready))
+        .with_state(router.clone());
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:4000").await?;
+    axum::serve(listener, app)
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await?;
+
+    // the server has stopped taking requests: let the running operations finish
+    router.shutdown().await;
+    Ok(())
+}
+
+async fn graphql(State(router): State<Router>, headers: HeaderMap, body: Bytes) -> Response {
+    let request: GraphQLRequest = match sonic_rs::from_slice(&body) {
+        Ok(request) => request,
+        Err(err) => return (StatusCode::BAD_REQUEST, err.to_string()).into_response(),
+    };
+
+    let mut execution = ExecutionRequest::new(request.query)
+        .variables(request.variables)
+        // JWT authentication, header propagation and plugins read these
+        .headers(headers);
+    if let Some(operation_name) = request.operation_name {
+        execution = execution.operation_name(operation_name);
+    }
+
+    match router.execute(execution).await {
+        // GraphQL errors, failed authorization and timeouts are responses too, with their status
+        Ok(response) => {
+            let mut builder = Response::builder().status(response.status);
+            for (name, value) in response.headers.iter() {
+                builder = builder.header(name, http::HeaderValue::from(value));
+            }
+            builder
+                .body(Body::from(response.body.to_vec()))
+                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+        }
+        // the router is shutting down
+        Err(err) => (StatusCode::SERVICE_UNAVAILABLE, err.to_string()).into_response(),
+    }
+}
+
+async fn ready(State(router): State<Router>) -> StatusCode {
+    if router.is_ready() {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    }
+}
+```
+
+```bash
+curl -X POST localhost:4000/graphql -d '{"query":"{ __typename }"}'
+```
+
+CORS, CSRF prevention and body size limits are this server's job here, with its own middleware. The [`embedded_axum` example](https://github.com/graphql-hive/router/tree/main/plugin_examples/embedded_axum) in the router's repository is a runnable version of it.
+
+## Crypto backend
+
+The router's TLS is [rustls](https://docs.rs/rustls), which takes one crypto provider for the whole process. `hive_router::init_rustls_crypto_provider()` installs the one the crate is built with. An application that already installs a provider keeps doing that, and the router's TLS uses it.
+
+The crate has a feature for each backend, named as rustls names them:
+
+- `aws-lc-rs`, on by default: AWS-LC, which the standalone router uses.
+- `ring`: [`ring`](https://docs.rs/ring). With the default features off, the build has no AWS-LC in it:
+
+```toml title="Cargo.toml"
+[dependencies]
+hive-router = { version = "<HIVE_ROUTER_VERSION>", default-features = false, features = ["ring"] }
+```
+
+One of the two has to be on. With both, which happens when another crate of the application depends on `hive-router` with its defaults, AWS-LC is the one used.
+
+## Limitations
+
+These aren't supported in-process yet:
+
+- **Subscriptions.** They get an error response.
+- **`@defer`.** An in-process response is a single one, so an operation that defers something gets a `406` error response (`DEFER_TRANSPORT_NOT_SUPPORTED`) before anything runs.
+- **Queries and mutations to a subgraph over WebSocket.** A supergraph is refused when one of its subgraphs takes subscriptions over WebSocket and resolves to `traffic_shaping` `websocket.execute_mode: websocket`. A configured supergraph that's refused isn't loaded, and the router stays not ready when there's no other. One passed with the operation gets a `500` response (`SUPERGRAPH_RUNTIME_ERROR`).
+- **Streamed responses from plugins and coprocessors.** `execute` returns `ExecuteError::StreamedBody` for an operation that ends with one.
+- **Trace exporters and the Prometheus endpoint.** See [Tracing and logs](#tracing-and-logs).

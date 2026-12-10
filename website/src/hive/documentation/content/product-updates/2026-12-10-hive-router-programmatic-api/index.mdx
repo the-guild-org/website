@@ -1,0 +1,48 @@
+---
+title: Run Hive Router Inside Your Rust Application
+description:
+  Hive Router now has a programmatic API. Build a router inside your own Rust application, without
+  its HTTP server, and run GraphQL operations through its full pipeline with a function call.
+date: 2026-12-10
+authors: [dotan]
+---
+
+import { Callout } from "@hive/design-system/hive-components/callout";
+
+[Hive Router](/docs/router) `v0.4` can run inside another Rust application, without its own HTTP server. Build a router on your Tokio runtime, and run GraphQL operations on it with a function call:
+
+```rust
+hive_router::init_rustls_crypto_provider();
+
+let router = hive_router::Router::builder(config)
+    .plugins(PluginRegistry::new().register::<MyPlugin>())
+    .build()
+    .await?;
+
+let response = router
+    .execute(
+        ExecutionRequest::new("query User($id: ID!) { user(id: $id) { name } }")
+            .variable("id", "1")
+            .headers(headers),
+    )
+    .await?;
+
+// when the application shuts down
+router.shutdown().await;
+```
+
+The response is what an HTTP client would get: a status, headers and a body. So the federated graph can be one route of the server you already have, or something a background job calls, with no network hop to a router.
+
+## How it works
+
+- **The whole pipeline.** An operation runs through JWT authentication, authorization, plugins, coprocessors, persisted documents, query planning, execution against the subgraphs, demand control and usage reporting, as a request to the router's HTTP endpoint does.
+- **Your runtime.** The router starts on your Tokio runtime, and an operation runs on the task that calls `execute`, with no hop to another thread. `Router` is `Clone + Send + Sync`, so it works in any handler.
+- **Your server.** CORS, CSRF prevention and body limits stay with your HTTP server. Pass the request's headers on, and authentication, header propagation and tracing work as they do over HTTP.
+- **A supergraph per operation.** Run an operation against the configured supergraph, or pass another one with it, to serve several graphs from one router.
+- **Readiness and graceful shutdown.** `is_ready` reports when the supergraph has loaded, and `shutdown` waits for the running operations before it stops the router.
+
+---
+
+- [Documentation](/docs/router/guides/programmatic-usage)
+- [Axum example](https://github.com/graphql-hive/router/tree/main/plugin_examples/embedded_axum)
+- [Pull request](https://github.com/graphql-hive/router/pull/1997)
