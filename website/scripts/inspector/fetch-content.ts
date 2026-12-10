@@ -5,7 +5,7 @@
  * a changelog page. This script is the only bridge into this site.
  *
  * Set INSPECTOR_REPO_DIR to a local clone to skip the network fetch;
- * otherwise a shallow sparse clone of the default branch is made into a
+ * otherwise a blobless sparse clone (history kept, for page dates) of the default branch is made into a
  * temporary directory. INSPECTOR_REPO_REF overrides the ref to fetch — a
  * branch, tag, SHA, or refs/pull/<n>/head — used by the docs preview
  * workflow to build a PR's content.
@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectChangelogs } from '../lib/changelogs.ts';
+import { recordSourceDates } from '../lib/content-dates.ts';
 
 const REPO = 'https://github.com/graphql-hive/graphql-inspector.git';
 const SPARSE_PATHS = [
@@ -52,11 +53,11 @@ function fetchSource(): { dir: string; temporary: boolean } {
   try {
     const ref = process.env.INSPECTOR_REPO_REF;
     console.log(`Sparse-cloning ${REPO}${ref ? ` at ${ref}` : ''}`);
-    execFileSync('git', ['clone', '--depth=1', '--filter=blob:none', '--sparse', REPO, tmp], {
+    execFileSync('git', ['clone', '--filter=blob:none', '--sparse', REPO, tmp], {
       stdio: ['ignore', 'ignore', 'inherit'],
     });
     if (ref) {
-      execFileSync('git', ['-C', tmp, 'fetch', '--depth=1', 'origin', ref], {
+      execFileSync('git', ['-C', tmp, 'fetch', 'origin', ref], {
         stdio: ['ignore', 'ignore', 'inherit'],
       });
       execFileSync('git', ['-C', tmp, 'checkout', '--detach', 'FETCH_HEAD'], {
@@ -79,6 +80,7 @@ function fetchSource(): { dir: string; temporary: boolean } {
 }
 
 const { dir: source, temporary } = fetchSource();
+recordSourceDates('inspector', 'graphql-hive/graphql-inspector', source);
 const website = join(source, 'website');
 
 rmSync(contentDir, { recursive: true, force: true });

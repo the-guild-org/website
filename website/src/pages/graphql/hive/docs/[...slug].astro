@@ -11,7 +11,6 @@ import DocsLayout from '~hive/layouts/DocsLayout.astro';
 import { getDocsSlug, getHeadingHtmlBySlug } from '~hive/lib/docs-markdown';
 import { getDocsNav } from '~hive/lib/docs-nav';
 import { getCollection, render, type CollectionEntry } from 'astro:content';
-import { gitDates } from '../../../../lib/git-dates';
 
 type DocsEntry = CollectionEntry<'docs'>;
 
@@ -54,7 +53,6 @@ const { items: navItems, tree: navTree } = await getDocsNav();
     (entry.body?.length ?? 0) > 60_000 || ((entry.body ?? '').match(/```/g)?.length ?? 0) > 50
   }
   currentPath={currentPath}
-  dateModified={gitDates(sourcePath, 'src/hive/documentation/content/docs')?.modified}
   description={data.description}
   githubUrl={githubUrl}
   headings={headings}

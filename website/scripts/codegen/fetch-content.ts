@@ -6,7 +6,7 @@
  * page. This script is the only bridge into this site.
  *
  * Set CODEGEN_REPO_DIR to a local clone to skip the network fetch (useful
- * for development); otherwise a shallow sparse clone of the default branch
+ * for development); otherwise a blobless sparse clone (history kept, for page dates) of the default branch
  * is made into a temporary directory. CODEGEN_REPO_REF overrides the ref to
  * fetch — a branch, tag, SHA, or refs/pull/<n>/head — used by the docs
  * preview workflow to build a codegen PR's content.
@@ -32,6 +32,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectChangelogs } from '../lib/changelogs.ts';
+import { recordSourceDates } from '../lib/content-dates.ts';
 
 const CODEGEN_REPO = 'https://github.com/dotansimha/graphql-code-generator.git';
 const SPARSE_PATHS = [
@@ -67,11 +68,11 @@ function fetchSource(): string {
   const tmp = mkdtempSync(join(tmpdir(), 'codegen-content-'));
   const ref = process.env.CODEGEN_REPO_REF;
   console.log(`Sparse-cloning ${CODEGEN_REPO}${ref ? ` at ${ref}` : ''}`);
-  execFileSync('git', ['clone', '--depth=1', '--filter=blob:none', '--sparse', CODEGEN_REPO, tmp], {
+  execFileSync('git', ['clone', '--filter=blob:none', '--sparse', CODEGEN_REPO, tmp], {
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   if (ref) {
-    execFileSync('git', ['-C', tmp, 'fetch', '--depth=1', 'origin', ref], {
+    execFileSync('git', ['-C', tmp, 'fetch', 'origin', ref], {
       stdio: ['ignore', 'ignore', 'inherit'],
     });
     execFileSync('git', ['-C', tmp, 'checkout', '--detach', 'FETCH_HEAD'], {
@@ -96,6 +97,7 @@ interface PluginEntry {
 }
 
 const source = fetchSource();
+recordSourceDates('codegen', 'dotansimha/graphql-code-generator', source);
 const website = join(source, 'website');
 
 rmSync(contentDir, { recursive: true, force: true });

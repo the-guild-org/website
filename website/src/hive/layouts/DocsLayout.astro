@@ -1,4 +1,5 @@
 ---
+import { sourceDateModified } from '../../lib/source-dates';
 import { basePath, HIVE_SITE_URL, SITE_ORIGIN, withBase } from '../lib/base-path';
 import '../styles/global.css';
 import BaseHead from '../components/BaseHead.astro';
@@ -19,12 +20,6 @@ interface Props {
   /** Absolute canonical URL, when the page is a copy of another one (older majors). */
   canonical?: string;
   currentPath: string;
-  /**
-   * Last commit to the page's source, when this repo tracks it. No
-   * datePublished: the docs moved here from other repos, so their first
-   * commit here is the migration, not when they were written.
-   */
-  dateModified?: string;
   description?: string;
   /** Mount-relative base of the docs tree; other products pass theirs. */
   docsBase?: string;
@@ -51,7 +46,6 @@ interface Props {
 const {
   canonical,
   currentPath,
-  dateModified,
   description,
   docsBase = '/docs',
   docsLabel = 'Docs',
@@ -107,11 +101,15 @@ const pageTitle = title.includes('|') ? title : `${title} | ${section}`;
 // site audits report as "Article page missing Article schema". Both types:
 // TechArticle is the precise one, but Google's Article documentation and
 // Ahrefs only recognise Article, NewsArticle and BlogPosting.
+const dateModified = sourceDateModified(githubUrl);
 const articleJsonLd = JSON.stringify({
   '@context': 'https://schema.org',
   '@type': ['Article', 'TechArticle'],
   headline: title,
   description: description ?? title,
+  // Last change to the page's source (this repo's git history, or the fetched
+  // product repo's). No datePublished: most docs moved here from other repos,
+  // so a first commit here would be the migration, not when they were written.
   ...(dateModified && { dateModified }),
   url:
     canonical ??

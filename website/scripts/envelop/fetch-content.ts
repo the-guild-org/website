@@ -6,7 +6,7 @@
  * come from packages/envelop. This script is the only bridge into this site.
  *
  * Set ENVELOP_REPO_DIR (or YOGA_REPO_DIR, same repo) to a local clone to skip
- * the network fetch; otherwise a shallow sparse clone of the default branch
+ * the network fetch; otherwise a blobless sparse clone (history kept, for page dates) of the default branch
  * is made into a temporary directory. ENVELOP_REPO_REF (or YOGA_REPO_REF)
  * overrides the ref — a branch, tag, SHA, or refs/pull/<n>/head — used by
  * the docs preview workflow to build a PR's content.
@@ -31,6 +31,7 @@ import {
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { recordSourceDates } from '../lib/content-dates.ts';
 import { absolutizeReadmeLinks } from './readme-links.ts';
 
 const REPO = 'https://github.com/graphql-hive/graphql-yoga.git';
@@ -60,11 +61,11 @@ function fetchSource(): { dir: string; temporary: boolean } {
   const tmp = mkdtempSync(join(tmpdir(), 'envelop-content-'));
   const ref = process.env.ENVELOP_REPO_REF ?? process.env.YOGA_REPO_REF;
   console.log(`Sparse-cloning ${REPO}${ref ? ` at ${ref}` : ''}`);
-  execFileSync('git', ['clone', '--depth=1', '--filter=blob:none', '--sparse', REPO, tmp], {
+  execFileSync('git', ['clone', '--filter=blob:none', '--sparse', REPO, tmp], {
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   if (ref) {
-    execFileSync('git', ['-C', tmp, 'fetch', '--depth=1', 'origin', ref], {
+    execFileSync('git', ['-C', tmp, 'fetch', 'origin', ref], {
       stdio: ['ignore', 'ignore', 'inherit'],
     });
     execFileSync('git', ['-C', tmp, 'checkout', '--detach', 'FETCH_HEAD'], {
@@ -82,6 +83,7 @@ function fetchSource(): { dir: string; temporary: boolean } {
 }
 
 const { dir: source, temporary } = fetchSource();
+recordSourceDates('envelop', 'graphql-hive/graphql-yoga', source);
 const website = join(source, 'envelop-website');
 
 rmSync(contentDir, { recursive: true, force: true });
