@@ -8,7 +8,7 @@
  * this site.
  *
  * Set MESH_REPO_DIR to a local clone to skip the network fetch (useful for
- * development); otherwise a shallow sparse clone of the default branch is
+ * development); otherwise a blobless sparse clone (history kept, for page dates) of the default branch is
  * made into a temporary directory. MESH_REPO_REF overrides the ref to fetch
  * — a branch, tag, SHA, or refs/pull/<n>/head — used by the docs preview
  * workflow to build a Mesh PR's content.
@@ -33,6 +33,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectChangelogs } from '../lib/changelogs.ts';
+import { recordSourceDates } from '../lib/content-dates.ts';
 
 const MESH_REPO = 'https://github.com/ardatan/graphql-mesh.git';
 const SPARSE_PATHS = [
@@ -67,11 +68,11 @@ function fetchSource(): string {
   // TEMPORARY: default to the Mesh content PR branch until ardatan/graphql-mesh#9655 merges.
   const ref = process.env.MESH_REPO_REF ?? 'website-content-only';
   console.log(`Sparse-cloning ${MESH_REPO}${ref ? ` at ${ref}` : ''}`);
-  execFileSync('git', ['clone', '--depth=1', '--filter=blob:none', '--sparse', MESH_REPO, tmp], {
+  execFileSync('git', ['clone', '--filter=blob:none', '--sparse', MESH_REPO, tmp], {
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   if (ref) {
-    execFileSync('git', ['-C', tmp, 'fetch', '--depth=1', 'origin', ref], {
+    execFileSync('git', ['-C', tmp, 'fetch', 'origin', ref], {
       stdio: ['ignore', 'ignore', 'inherit'],
     });
     execFileSync('git', ['-C', tmp, 'checkout', '--detach', 'FETCH_HEAD'], {
@@ -91,6 +92,12 @@ function fetchSource(): string {
 }
 
 const source = fetchSource();
+recordSourceDates('mesh', {
+  repo: 'ardatan/graphql-mesh',
+  mount: '/graphql/mesh',
+  repoDir: source,
+  paths: SPARSE_PATHS,
+});
 const website = join(source, 'website');
 
 rmSync(contentDir, { recursive: true, force: true });
