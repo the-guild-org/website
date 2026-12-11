@@ -1,0 +1,508 @@
+---
+// Small pictures for the response caching product update, in the site's colors, for both themes.
+interface Props {
+  name: 'layers' | 'entities' | 'scopes' | 'invalidation';
+}
+
+const { name } = Astro.props;
+---
+
+<figure class="rcd not-prose">
+  {name === 'layers' && (
+    <div class="rcd-flow">
+      <div class="rcd-node">
+        <div class="rcd-title">Client</div>
+      </div>
+      <div class="rcd-arrow" aria-hidden="true" />
+      <div class="rcd-node">
+        <div class="rcd-title">CDN</div>
+        <div class="rcd-sub">whole responses, purged by cache tag</div>
+      </div>
+      <div class="rcd-arrow" aria-hidden="true" />
+      <div class="rcd-node is-router">
+        <div class="rcd-title">Hive Router</div>
+        <div class="rcd-sub">each subgraph fetch, in memory or Redis</div>
+      </div>
+      <div class="rcd-arrow" aria-hidden="true" />
+      <div class="rcd-stack">
+        <div class="rcd-node is-small">products</div>
+        <div class="rcd-node is-small">reviews</div>
+        <div class="rcd-node is-small">accounts</div>
+      </div>
+    </div>
+  )}
+
+  {name === 'entities' && (
+    <div class="rcd-rows">
+      <div class="rcd-row">
+        <span class="rcd-row-label">Needed from reviews</span>
+        <span class="rcd-chips">
+          <span class="rcd-chip is-hit">Product 1</span>
+          <span class="rcd-chip is-hit">Product 2</span>
+          <span class="rcd-chip is-hit">Product 3</span>
+          <span class="rcd-chip is-miss">Product 4</span>
+        </span>
+      </div>
+      <div class="rcd-row">
+        <span class="rcd-row-label">Sent to reviews</span>
+        <span class="rcd-chips">
+          <span class="rcd-chip is-miss">Product 4</span>
+          <span class="rcd-sub">one entity instead of four</span>
+        </span>
+      </div>
+      <div class="rcd-row">
+        <span class="rcd-row-label">Merged response</span>
+        <span class="rcd-chips">
+          <span class="rcd-chip is-hit is-square">1</span>
+          <span class="rcd-chip is-hit is-square">2</span>
+          <span class="rcd-chip is-hit is-square">3</span>
+          <span class="rcd-chip is-miss is-square">4</span>
+          <span class="rcd-sub">the client can’t tell which came from where</span>
+        </span>
+      </div>
+      <div class="rcd-legend">
+        <span>
+          <i class="is-hit" /> from the cache
+        </span>
+        <span>
+          <i class="is-miss" /> from the subgraph
+        </span>
+      </div>
+    </div>
+  )}
+
+  {name === 'scopes' && (
+    <div class="rcd-columns">
+      <div class="rcd-column">
+        <div class="rcd-column-title">
+          Public <code>max-age=60</code>
+        </div>
+        <div class="rcd-node is-entry">topProducts</div>
+        <div class="rcd-users">
+          <span class="rcd-user">anonymous</span>
+          <span class="rcd-user">Alice</span>
+          <span class="rcd-user">Bob</span>
+        </div>
+        <div class="rcd-sub">one entry, shared by everyone</div>
+      </div>
+      <div class="rcd-column">
+        <div class="rcd-column-title">
+          Private <code>private, max-age=30</code>
+        </div>
+        <div class="rcd-pairs">
+          <span class="rcd-user">Alice</span>
+          <span class="rcd-arrow is-short" aria-hidden="true" />
+          <span class="rcd-node is-entry">
+            me <span class="rcd-scope">scope Alice</span>
+          </span>
+          <span class="rcd-user">Bob</span>
+          <span class="rcd-arrow is-short" aria-hidden="true" />
+          <span class="rcd-node is-entry">
+            me <span class="rcd-scope">scope Bob</span>
+          </span>
+          <span class="rcd-user">anonymous</span>
+          <span class="rcd-arrow is-short is-muted" aria-hidden="true" />
+          <span class="rcd-sub">not stored, no scope id</span>
+        </div>
+      </div>
+    </div>
+  )}
+
+  {name === 'invalidation' && (
+    <div class="rcd-rows">
+      <code class="rcd-request">
+        POST /invalidation [{'{ "kind": "entity", "type": "Product", "key": { "id": "2" } }'}]
+      </code>
+      <div class="rcd-list">
+        <div class="rcd-item is-removed">
+          <span class="rcd-node is-entry">reviews · Product:2</span>
+          <span class="rcd-sub">the entity’s own entry</span>
+        </div>
+        <div class="rcd-item is-removed">
+          <span class="rcd-node is-entry">products · topProducts(first: 3)</span>
+          <span class="rcd-sub">a list that includes Product 2</span>
+        </div>
+        <div class="rcd-item">
+          <span class="rcd-node is-entry">reviews · Product:1</span>
+          <span class="rcd-sub">kept</span>
+        </div>
+        <div class="rcd-item">
+          <span class="rcd-node is-entry">products · topProducts(first: 1)</span>
+          <span class="rcd-sub">kept, Product 2 isn’t in it</span>
+        </div>
+      </div>
+    </div>
+  )}
+</figure>
+
+<style>
+  .rcd {
+    --rcd-bg: var(--color-beige-100, #f8f7f6);
+    --rcd-node: #fff;
+    --rcd-border: var(--color-beige-400, #dedacf);
+    --rcd-text: var(--color-green-1000, #00342c);
+    --rcd-muted: var(--color-green-700, #3b736a);
+    --rcd-faint: var(--color-beige-800, #86827a);
+    --rcd-accent-bg: var(--color-green-1000, #00342c);
+    --rcd-accent-text: #fff;
+    --rcd-accent-sub: var(--color-green-300, #a7d5ca);
+    --rcd-hit-bg: var(--color-positive-100, #f3fbd7);
+    --rcd-hit-border: var(--color-positive-500, #afd563);
+    --rcd-hit-text: var(--color-positive-800, #406b10);
+    --rcd-miss-bg: var(--color-warning-100, #fbf8cb);
+    --rcd-miss-border: var(--color-warning-500, #e7de62);
+    --rcd-miss-text: var(--color-warning-800, #7d7204);
+    --rcd-removed: var(--color-critical-800, #932d47);
+    --rcd-info-bg: var(--color-info-100, #e7f7ff);
+    --rcd-info-text: var(--color-info-800, #205b75);
+    --rcd-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+
+    margin: 1.5rem 0;
+    padding: 1.5rem;
+    border: 1px solid var(--rcd-border);
+    border-radius: 0.75rem;
+    background: var(--rcd-bg);
+    color: var(--rcd-text);
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  :global(.dark) .rcd {
+    --rcd-bg: var(--color-neutral-900, #171717);
+    --rcd-node: var(--color-neutral-800, #262626);
+    --rcd-border: var(--color-neutral-700, #404040);
+    --rcd-text: var(--color-neutral-200, #e5e5e5);
+    --rcd-muted: var(--color-neutral-400, #a3a3a3);
+    --rcd-faint: var(--color-neutral-500, #737373);
+    --rcd-accent-bg: var(--color-primary, #e1ff00);
+    --rcd-accent-text: var(--color-green-1000, #00342c);
+    --rcd-accent-sub: var(--color-green-800, #245850);
+    --rcd-hit-bg: rgb(175 213 99 / 0.16);
+    --rcd-hit-border: rgb(175 213 99 / 0.35);
+    --rcd-hit-text: #afd563;
+    --rcd-miss-bg: rgb(231 222 98 / 0.14);
+    --rcd-miss-border: rgb(231 222 98 / 0.3);
+    --rcd-miss-text: #d7cf53;
+    --rcd-removed: #ffc6bb;
+    --rcd-info-bg: rgb(159 201 220 / 0.14);
+    --rcd-info-text: #9fc9dc;
+  }
+
+  .rcd code {
+    font-family: var(--rcd-mono);
+    font-size: 0.85em;
+  }
+
+  .rcd-sub {
+    color: var(--rcd-faint);
+    font-size: 0.8125rem;
+  }
+
+  .rcd-node {
+    padding: 0.625rem 0.875rem;
+    border: 1px solid var(--rcd-border);
+    border-radius: 0.5rem;
+    background: var(--rcd-node);
+  }
+
+  .rcd-node.is-router {
+    border-color: var(--rcd-accent-bg);
+    background: var(--rcd-accent-bg);
+    color: var(--rcd-accent-text);
+  }
+
+  .rcd-node.is-router .rcd-sub {
+    color: var(--rcd-accent-sub);
+  }
+
+  .rcd-node.is-small {
+    padding: 0.3125rem 0.75rem;
+    font-family: var(--rcd-mono);
+    font-size: 0.75rem;
+  }
+
+  .rcd-node.is-entry {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.75rem;
+    border-radius: 0.375rem;
+    font-family: var(--rcd-mono);
+    font-size: 0.75rem;
+  }
+
+  .rcd-title {
+    font-weight: 600;
+  }
+
+  .rcd-arrow {
+    position: relative;
+    flex: 0 0 1.5rem;
+    height: 1px;
+    background: var(--rcd-faint);
+  }
+
+  .rcd-arrow::after {
+    content: '';
+    position: absolute;
+    top: -3px;
+    right: 0;
+    border: 3.5px solid transparent;
+    border-left: 5px solid var(--rcd-faint);
+    border-right: 0;
+  }
+
+  .rcd-arrow.is-short {
+    width: 1.25rem;
+  }
+
+  .rcd-arrow.is-muted {
+    opacity: 0.4;
+  }
+
+  /* layers */
+  .rcd-flow {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .rcd-flow > .rcd-node:not(:first-child) {
+    flex: 1;
+  }
+
+  .rcd-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+
+  @media (max-width: 639px) {
+    .rcd-flow {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .rcd-flow .rcd-arrow {
+      flex-basis: 1rem;
+      width: 1px;
+      height: 1rem;
+      align-self: center;
+    }
+
+    .rcd-flow .rcd-arrow::after {
+      top: auto;
+      right: -3px;
+      bottom: 0;
+      border: 3.5px solid transparent;
+      border-top: 5px solid var(--rcd-faint);
+      border-bottom: 0;
+    }
+
+    .rcd-stack {
+      flex-direction: row;
+      justify-content: center;
+    }
+  }
+
+  /* entities */
+  .rcd-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
+
+  .rcd-row {
+    display: grid;
+    grid-template-columns: 9.5rem 1fr;
+    align-items: center;
+    gap: 0.5rem 1rem;
+  }
+
+  .rcd-row-label {
+    color: var(--rcd-muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+
+  .rcd-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .rcd-chip {
+    padding: 0.25rem 0.625rem;
+    border: 1px solid;
+    border-radius: 0.25rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+
+  .rcd-chip.is-square {
+    display: inline-grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border-radius: 0.25rem;
+  }
+
+  .rcd-chip.is-hit,
+  .rcd-legend i.is-hit {
+    border-color: var(--rcd-hit-border);
+    background: var(--rcd-hit-bg);
+    color: var(--rcd-hit-text);
+  }
+
+  .rcd-chip.is-miss,
+  .rcd-legend i.is-miss {
+    border-color: var(--rcd-miss-border);
+    background: var(--rcd-miss-bg);
+    color: var(--rcd-miss-text);
+  }
+
+  .rcd-legend {
+    display: flex;
+    gap: 1.25rem;
+    padding-top: 0.875rem;
+    border-top: 1px dashed var(--rcd-border);
+    color: var(--rcd-faint);
+    font-size: 0.75rem;
+  }
+
+  .rcd-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .rcd-legend i {
+    width: 0.75rem;
+    height: 0.75rem;
+    border: 1px solid;
+    border-radius: 0.25rem;
+  }
+
+  @media (max-width: 639px) {
+    .rcd-row {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* scopes */
+  .rcd-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+
+  .rcd-column {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.625rem;
+  }
+
+  .rcd-column + .rcd-column {
+    padding-left: 1.5rem;
+    border-left: 1px dashed var(--rcd-border);
+  }
+
+  .rcd-column-title {
+    font-weight: 600;
+  }
+
+  .rcd-column-title code {
+    margin-left: 0.25rem;
+    color: var(--rcd-muted);
+    font-weight: 400;
+  }
+
+  .rcd-users {
+    display: flex;
+    gap: 0.25rem;
+  }
+
+  .rcd-user {
+    padding: 0.125rem 0.5rem;
+    border-radius: 0.25rem;
+    background: var(--rcd-info-bg);
+    color: var(--rcd-info-text);
+    font-size: 0.75rem;
+    font-weight: 500;
+    justify-self: start;
+  }
+
+  .rcd-pairs {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    align-items: center;
+    gap: 0.5rem 0.625rem;
+  }
+
+  .rcd-pairs .rcd-node {
+    justify-self: start;
+  }
+
+  .rcd-scope {
+    padding: 0 0.375rem;
+    border-radius: 0.25rem;
+    background: var(--rcd-info-bg);
+    color: var(--rcd-info-text);
+    font-family: inherit;
+    font-size: 0.6875rem;
+  }
+
+  @media (max-width: 639px) {
+    .rcd-columns {
+      grid-template-columns: 1fr;
+    }
+
+    .rcd-column + .rcd-column {
+      padding-top: 1.5rem;
+      padding-left: 0;
+      border-top: 1px dashed var(--rcd-border);
+      border-left: 0;
+    }
+  }
+
+  /* invalidation */
+  .rcd-request {
+    align-self: flex-start;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--rcd-border);
+    border-radius: 0.5rem;
+    background: var(--rcd-node);
+    word-break: break-all;
+  }
+
+  .rcd-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .rcd-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+  }
+
+  .rcd-item.is-removed .rcd-node {
+    border-style: dashed;
+    border-color: var(--rcd-removed);
+    color: var(--rcd-removed);
+    text-decoration: line-through;
+    text-decoration-thickness: 1px;
+    opacity: 0.85;
+  }
+
+  .rcd-item.is-removed .rcd-sub::before {
+    content: 'removed · ';
+    color: var(--rcd-removed);
+    font-weight: 500;
+  }
+</style>

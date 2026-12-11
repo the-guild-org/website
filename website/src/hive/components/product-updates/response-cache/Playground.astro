@@ -1,0 +1,1194 @@
+---
+// A response cache you can poke at, right in the browser. Nothing talks to a real router: the
+// script below follows the router's rules on a tiny made-up supergraph (products, reviews and
+// accounts), so readers can see hits, partial hits, scopes, invalidation and headers.
+---
+
+<div class="rcp-section">
+  <slot />
+  <div class="rcp not-prose">
+    <div class="rcp-layout">
+      <div class="rcp-side">
+        <div class="rcp-editor">
+          <pre class="rcp-query"></pre>
+          <div class="rcp-actions">
+            <button
+              type="button"
+              class="rcp-button rcp-wait"
+              title="Skip ahead 15 seconds, to watch entries expire"
+              aria-label="Skip ahead 15 seconds"
+            >
+              +15s
+            </button>
+            <button
+              type="button"
+              class="rcp-button rcp-icon rcp-primary rcp-send"
+              title="Send the query"
+              aria-label="Send the query"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M5 3.5v9l7.5-4.5z" fill="currentColor"></path>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="rcp-button rcp-icon rcp-reset"
+              title="Start over with an empty cache"
+              aria-label="Start over with an empty cache"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d="M4.5 4.5l7 7m0-7l-7 7"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                ></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="rcp-controls">
+          <div class="rcp-control">
+            <span class="rcp-label">Auth</span>
+            <div class="rcp-segmented" data-group="user">
+              <button type="button" data-value="" aria-pressed="true">
+                anonymous
+              </button>
+              <button type="button" data-value="Alice">
+                Alice
+              </button>
+              <button type="button" data-value="Bob">
+                Bob
+              </button>
+            </div>
+          </div>
+          <div class="rcp-control">
+            <span class="rcp-label">
+              <code>$first</code>
+            </span>
+            <div class="rcp-segmented" data-group="first">
+              <button type="button" data-value="3" aria-pressed="true">
+                3
+              </button>
+              <button type="button" data-value="4">
+                4
+              </button>
+            </div>
+          </div>
+          <div class="rcp-control">
+            <span class="rcp-label">
+              <code>$me</code>
+            </span>
+            <div class="rcp-segmented" data-group="me">
+              <button type="button" data-value="" aria-pressed="true">
+                false
+              </button>
+              <button type="button" data-value="on">
+                true
+              </button>
+            </div>
+          </div>
+          <div class="rcp-control is-stacked">
+            <span class="rcp-label">
+              Client's request <code>Cache-Control</code> header
+            </span>
+            <div class="rcp-segmented" data-group="client">
+              <button type="button" data-value="" aria-pressed="true">
+                none
+              </button>
+              <button type="button" data-value="no-cache">
+                no-cache
+              </button>
+              <button type="button" data-value="no-store">
+                no-store
+              </button>
+              <button type="button" data-value="only-if-cached">
+                only-if-cached
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="rcp-heading">Invalidate</div>
+        <div class="rcp-invalidations"></div>
+      </div>
+
+      <div class="rcp-main">
+        <div class="rcp-panel">
+          <div class="rcp-heading">What the router did</div>
+          <div class="rcp-result">
+            <p class="rcp-empty">Send the query to see how each subgraph fetch goes.</p>
+          </div>
+          <div class="rcp-log"></div>
+        </div>
+        <div class="rcp-panel">
+          <div class="rcp-heading">
+            In the cache <span class="rcp-clock"></span>
+          </div>
+          <div class="rcp-entries"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  /* too cramped to use on a phone, so the whole section is left out there */
+  @media (max-width: 767px) {
+    .rcp-section {
+      display: none;
+    }
+  }
+
+  /* compact layout: controls on the left, what happened on the right */
+  .rcp {
+    --rcp-bg: #fff;
+    --rcp-surface: var(--color-beige-100, #f8f7f6);
+    --rcp-raised: var(--color-beige-200, #f1eee4);
+    --rcp-border: var(--color-beige-400, #dedacf);
+    --rcp-text: var(--color-green-1000, #00342c);
+    --rcp-muted: var(--color-green-700, #3b736a);
+    --rcp-faint: var(--color-beige-800, #86827a);
+    --rcp-code: var(--color-beige-100, #f8f7f6);
+    --rcp-selected-bg: var(--color-green-1000, #00342c);
+    --rcp-selected-text: #fff;
+    --rcp-hit-bg: var(--color-positive-100, #f3fbd7);
+    --rcp-hit-border: var(--color-positive-500, #afd563);
+    --rcp-hit-text: var(--color-positive-800, #406b10);
+    --rcp-miss-bg: var(--color-warning-100, #fbf8cb);
+    --rcp-miss-border: var(--color-warning-500, #e7de62);
+    --rcp-miss-text: var(--color-warning-800, #7d7204);
+    --rcp-error-bg: var(--color-critical-100, #fff0e8);
+    --rcp-error-border: var(--color-critical-500, #ffc6bb);
+    --rcp-error-text: var(--color-critical-800, #932d47);
+    --rcp-info-bg: var(--color-info-100, #e7f7ff);
+    --rcp-info-text: var(--color-info-800, #205b75);
+    --rcp-bar-track: var(--color-beige-300, #e9e5da);
+    --rcp-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    margin: 1.5rem 0;
+    overflow: hidden;
+    border: 1px solid var(--rcp-border);
+    border-radius: 0.75rem;
+    background: var(--rcp-bg);
+    color: var(--rcp-text);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    container-type: inline-size;
+  }
+
+  :global(.dark) .rcp {
+    --rcp-bg: var(--color-neutral-900, #171717);
+    --rcp-surface: #1c1c1c;
+    --rcp-raised: var(--color-neutral-800, #262626);
+    --rcp-border: var(--color-neutral-700, #404040);
+    --rcp-text: var(--color-neutral-200, #e5e5e5);
+    --rcp-muted: var(--color-neutral-400, #a3a3a3);
+    --rcp-faint: var(--color-neutral-500, #737373);
+    --rcp-code: #111;
+    --rcp-selected-bg: var(--color-primary, #e1ff00);
+    --rcp-selected-text: var(--color-green-1000, #00342c);
+    --rcp-hit-bg: rgb(175 213 99 / 0.16);
+    --rcp-hit-border: rgb(175 213 99 / 0.35);
+    --rcp-hit-text: #afd563;
+    --rcp-miss-bg: rgb(231 222 98 / 0.14);
+    --rcp-miss-border: rgb(231 222 98 / 0.3);
+    --rcp-miss-text: #d7cf53;
+    --rcp-error-bg: rgb(255 198 187 / 0.14);
+    --rcp-error-border: rgb(255 198 187 / 0.3);
+    --rcp-error-text: #ffc6bb;
+    --rcp-info-bg: rgb(159 201 220 / 0.14);
+    --rcp-info-text: #9fc9dc;
+    --rcp-bar-track: var(--color-neutral-800, #262626);
+  }
+
+  .rcp :global(code) {
+    font-family: var(--rcp-mono);
+    font-size: 0.92em;
+  }
+
+  .rcp-query {
+    margin: 0;
+    padding: 0.625rem 0.75rem;
+    overflow-x: auto;
+    background: transparent;
+    color: var(--rcp-text);
+    font-family: var(--rcp-mono);
+    font-size: 0.6875rem;
+    line-height: 1.55;
+  }
+
+  .rcp-query :global(.rcp-comment) {
+    color: var(--rcp-faint);
+  }
+
+  .rcp-query :global(.rcp-skipped) {
+    opacity: 0.4;
+  }
+
+  .rcp-controls {
+    display: flex;
+    gap: 0.5rem;
+    flex-direction: column;
+  }
+
+  .rcp-control {
+    display: flex;
+    flex-direction: row;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .rcp-label {
+    color: var(--rcp-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    flex: 0 0 3.25rem;
+  }
+
+  .rcp-segmented {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-self: flex-start;
+    gap: 0.125rem;
+    padding: 0.125rem;
+    border: 1px solid var(--rcp-border);
+    border-radius: 0.5rem;
+    background: var(--rcp-bg);
+  }
+
+  .rcp-segmented button {
+    padding: 0.125rem 0.5rem;
+    border-radius: 0.25rem;
+    color: var(--rcp-muted);
+    font-size: 0.75rem;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+
+  .rcp-segmented button:hover {
+    color: var(--rcp-text);
+    background: var(--rcp-raised);
+  }
+
+  .rcp-segmented button[aria-pressed='true'] {
+    background: var(--rcp-selected-bg);
+    color: var(--rcp-selected-text);
+    font-weight: 500;
+  }
+
+  /* the query box doubles as the place to run it: its buttons float as one group, bottom right */
+  .rcp-editor {
+    --rcp-editor-radius: 0.5rem;
+    position: relative;
+    border: 1px solid var(--rcp-border);
+    border-radius: var(--rcp-editor-radius);
+    background: var(--rcp-code);
+  }
+
+  .rcp-actions {
+    /* sits on the box's own border, so its outer corner is the box's corner */
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
+    padding: 0.1875rem;
+    border: 1px solid var(--rcp-border);
+    border-radius: var(--rcp-editor-radius) 0;
+    background: var(--rcp-bg);
+  }
+
+  .rcp-actions .rcp-button {
+    border-color: transparent;
+    border-radius: 0.25rem;
+    background: transparent;
+  }
+
+  .rcp-actions .rcp-wait {
+    padding: 0.1875rem 0.625rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rcp-actions .rcp-icon {
+    display: grid;
+    place-items: center;
+    width: 1.625rem;
+    height: 1.625rem;
+    padding: 0;
+  }
+
+  .rcp-actions .rcp-icon svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+
+  .rcp-actions .rcp-reset {
+    color: var(--rcp-muted);
+  }
+
+  .rcp :global(.rcp-button) {
+    white-space: nowrap;
+    padding: 0.3125rem 0.75rem;
+    border: 1px solid var(--rcp-border);
+    border-radius: 0.5rem;
+    background: var(--rcp-bg);
+    color: var(--rcp-text);
+    font-size: 0.75rem;
+    font-weight: 500;
+    transition:
+      background 0.15s,
+      border-color 0.15s,
+      transform 0.1s;
+  }
+
+  .rcp :global(.rcp-button:hover) {
+    background: var(--rcp-raised);
+  }
+
+  .rcp :global(.rcp-button:active) {
+    transform: scale(0.97);
+  }
+
+  .rcp-primary {
+    border-color: rgb(0 52 44 / 0.2) !important;
+    background: var(--color-primary, #e1ff00) !important;
+    color: var(--color-green-1000, #00342c) !important;
+    box-shadow: 0 1px 2px rgb(0 52 44 / 0.15);
+  }
+
+  .rcp-primary:hover {
+    filter: brightness(0.95);
+  }
+
+  .rcp-panel {
+    padding: 1rem;
+    border-bottom: 1px solid var(--rcp-border);
+  }
+
+  .rcp-panel:last-child {
+    border-bottom: 0;
+  }
+
+  .rcp-heading {
+    margin-bottom: 0.5rem;
+    color: var(--rcp-muted);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .rcp-clock {
+    margin-left: 0.25rem;
+    color: var(--rcp-faint);
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .rcp :global(.rcp-empty) {
+    margin: 0;
+    color: var(--rcp-faint);
+  }
+
+  /* fetch waterfall */
+  .rcp :global(.rcp-fetch) {
+    display: grid;
+    grid-template-columns: 4.75rem 1fr 3rem;
+    align-items: center;
+    gap: 0 0.75rem;
+    padding: 0.375rem 0;
+  }
+
+  .rcp :global(.rcp-fetch + .rcp-fetch) {
+    border-top: 1px dashed var(--rcp-border);
+  }
+
+  .rcp :global(.rcp-subgraph) {
+    font-family: var(--rcp-mono);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+
+  .rcp :global(.rcp-track) {
+    position: relative;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: var(--rcp-bar-track);
+  }
+
+  .rcp :global(.rcp-bar) {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    min-width: 0.5rem;
+    border-radius: 999px;
+    animation: rcp-grow 0.5s ease-out both;
+    transform-origin: left;
+  }
+
+  .rcp :global(.rcp-bar.is-hit) {
+    background: var(--rcp-hit-border);
+  }
+
+  .rcp :global(.rcp-bar.is-miss) {
+    background: var(--rcp-miss-border);
+  }
+
+  .rcp :global(.rcp-bar.is-error) {
+    background: var(--rcp-error-border);
+  }
+
+  @keyframes rcp-grow {
+    from {
+      transform: scaleX(0);
+    }
+  }
+
+  .rcp :global(.rcp-ms) {
+    color: var(--rcp-faint);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  .rcp :global(.rcp-detail) {
+    grid-column: 2 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.5rem;
+    margin-top: 0.25rem;
+    color: var(--rcp-muted);
+    font-size: 0.75rem;
+  }
+
+  .rcp :global(.rcp-badge) {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.0625rem 0.5rem;
+    border: 1px solid;
+    border-radius: 0.25rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+
+  .rcp :global(.rcp-badge.is-hit) {
+    border-color: var(--rcp-hit-border);
+    background: var(--rcp-hit-bg);
+    color: var(--rcp-hit-text);
+  }
+
+  .rcp :global(.rcp-badge.is-miss) {
+    border-color: var(--rcp-miss-border);
+    background: var(--rcp-miss-bg);
+    color: var(--rcp-miss-text);
+  }
+
+  .rcp :global(.rcp-badge.is-error) {
+    border-color: var(--rcp-error-border);
+    background: var(--rcp-error-bg);
+    color: var(--rcp-error-text);
+  }
+
+  .rcp :global(.rcp-badge.is-scope) {
+    border-color: transparent;
+    background: var(--rcp-info-bg);
+    color: var(--rcp-info-text);
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+
+  .rcp :global(.rcp-entities) {
+    display: inline-flex;
+    gap: 0.25rem;
+  }
+
+  .rcp :global(.rcp-entity) {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 1px solid;
+    border-radius: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .rcp :global(.rcp-entity.is-hit) {
+    border-color: var(--rcp-hit-border);
+    background: var(--rcp-hit-bg);
+    color: var(--rcp-hit-text);
+  }
+
+  .rcp :global(.rcp-entity.is-miss) {
+    border-color: var(--rcp-miss-border);
+    background: var(--rcp-miss-bg);
+    color: var(--rcp-miss-text);
+  }
+
+  /* stat tiles */
+  .rcp :global(.rcp-stats) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin-top: 0.625rem;
+  }
+
+  .rcp :global(.rcp-stat) {
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--rcp-border);
+    border-radius: 0.5rem;
+    background: var(--rcp-surface);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .rcp :global(.rcp-stat-value) {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.3;
+  }
+
+  .rcp :global(.rcp-stat-label) {
+    color: var(--rcp-muted);
+    font-size: 0.75rem;
+  }
+
+  .rcp :global(.rcp-note) {
+    margin: 0.75rem 0 0;
+    color: var(--rcp-muted);
+    font-size: 0.75rem;
+    margin-top: 0.5rem;
+  }
+
+  .rcp :global(.rcp-headers) {
+    margin-top: 0.625rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--rcp-border);
+    border-radius: 0.5rem;
+    background: var(--rcp-code);
+    font-family: var(--rcp-mono);
+    font-size: 0.6875rem;
+    line-height: 1.7;
+    word-break: break-all;
+  }
+
+  .rcp :global(.rcp-headers b) {
+    color: var(--rcp-muted);
+    font-weight: 500;
+  }
+
+  .rcp :global(.rcp-headers i) {
+    color: var(--rcp-faint);
+    font-family: inherit;
+    font-style: normal;
+  }
+
+  /* cache entries */
+  .rcp :global(.rcp-entry) {
+    display: grid;
+    grid-template-columns: 4.75rem 1fr 5.5rem 2rem;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.3125rem 0.5rem;
+    margin: 0 -0.5rem;
+    border-radius: 0.5rem;
+    font-size: 0.8125rem;
+  }
+
+  .rcp :global(.rcp-entry.is-touched) {
+    animation: rcp-flash 1.4s ease-out;
+  }
+
+  @keyframes rcp-flash {
+    from {
+      background: var(--rcp-hit-bg);
+    }
+  }
+
+  .rcp :global(.rcp-entry-key) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    min-width: 0;
+    font-family: var(--rcp-mono);
+    font-size: 0.75rem;
+  }
+
+  .rcp :global(.rcp-entry-tags) {
+    color: var(--rcp-faint);
+  }
+
+  .rcp :global(.rcp-ttl) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    color: var(--rcp-muted);
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rcp :global(.rcp-ttl .rcp-track) {
+    height: 0.25rem;
+  }
+
+  .rcp :global(.rcp-ttl .rcp-bar) {
+    min-width: 0;
+    background: var(--rcp-muted);
+    animation: none;
+    transition: width 0.4s ease-out;
+  }
+
+  .rcp :global(.rcp-hits) {
+    color: var(--rcp-muted);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  /* invalidation */
+  .rcp-invalidations {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  .rcp-log:not(:empty) {
+    margin-top: 0.625rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    background: var(--rcp-code);
+    border: 1px solid var(--rcp-border);
+    color: var(--rcp-muted);
+    font-family: var(--rcp-mono);
+    font-size: 0.6875rem;
+    word-break: break-all;
+  }
+
+  .rcp-log :global(b) {
+    color: var(--rcp-hit-text);
+    font-weight: 600;
+  }
+
+  .rcp-layout {
+    display: grid;
+  }
+
+  .rcp-side {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1rem;
+    background: var(--rcp-surface);
+    border-bottom: 1px solid var(--rcp-border);
+  }
+
+  .rcp-main {
+    min-width: 0;
+  }
+
+  @container (min-width: 720px) {
+    .rcp-layout {
+      grid-template-columns: 21rem minmax(0, 1fr);
+    }
+
+    .rcp-side {
+      border-right: 1px solid var(--rcp-border);
+      border-bottom: 0;
+    }
+  }
+
+  .rcp-control.is-stacked {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+  }
+
+  .rcp-control.is-stacked .rcp-label {
+    flex: none;
+  }
+
+  .rcp-side .rcp-heading {
+    margin: 0.25rem 0 -0.25rem;
+  }
+</style>
+
+<script>
+  type Scope = string | null;
+  type Status = 'hit' | 'miss' | 'error';
+
+  interface Entry {
+    key: string;
+    subgraph: 'products' | 'reviews' | 'accounts';
+    label: string;
+    storedAt: number;
+    ttl: number;
+    tags: string[];
+    // products this entry holds, for invalidation by entity
+    products: number[];
+    scope: Scope;
+    hits: number;
+  }
+
+  interface Fetch {
+    subgraph: string;
+    status: Status;
+    badge: string;
+    detail: string;
+    start: number;
+    ms: number;
+    called: boolean;
+    cacheControl: { private: boolean; public: boolean; maxAge: number };
+  }
+
+  const LATENCY = { products: 80, reviews: 120, accounts: 40 };
+  const HIT_MS = 1;
+  // the waterfall's full width, in ms
+  const SCALE = 210;
+
+  document.querySelectorAll<HTMLElement>('.rcp').forEach(root => {
+    const $ = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
+    const state = { user: '', first: '3', me: '', client: '' };
+
+    let now = 0;
+    let entries = new Map<string, Entry>();
+    let touched = new Set<string>();
+
+    const ttlLeft = (entry: Entry) => entry.ttl - (now - entry.storedAt);
+
+    function expire() {
+      for (const [key, entry] of entries) {
+        if (ttlLeft(entry) <= 0) entries.delete(key);
+      }
+    }
+
+    function renderQuery() {
+      const comment = (text: string) => `<span class="rcp-comment"># ${text}</span>`;
+      // dimmed while $me is false, since @include leaves it out of the operation
+      const me = [`  me @include(if: $me) { ${comment('accounts')}`, '    name', '  }'].join('\n');
+      const lines = [
+        'query ($first: Int!, $me: Boolean!) {',
+        `<span class="${state.me ? '' : 'rcp-skipped'}">${me}</span>`,
+        `  topProducts(first: $first) { ${comment('products')}`,
+        '    name',
+        `    reviews { rating } ${comment('reviews')}`,
+        '  }',
+        '}',
+      ];
+      $('.rcp-query').innerHTML = lines.join('\n');
+    }
+
+    function lookup(key: string, read: boolean): Entry | undefined {
+      if (!read) return undefined;
+      const entry = entries.get(key);
+      if (entry) entry.hits++;
+      return entry;
+    }
+
+    function store(entry: Omit<Entry, 'storedAt' | 'hits'>) {
+      entries.set(entry.key, { ...entry, storedAt: now, hits: 0 });
+      touched.add(entry.key);
+    }
+
+    function send() {
+      expire();
+      touched = new Set();
+      $('.rcp-log').innerHTML = '';
+      const n = Number(state.first);
+      const ids = Array.from({ length: n }, (_, i) => i + 1);
+      const scope: Scope = state.user || null;
+      const read = state.client !== 'no-cache';
+      const write = state.client !== 'no-store';
+      const onlyIfCached = state.client === 'only-if-cached';
+      const notStored = 'not stored, the client sent <code>no-store</code>';
+
+      const fetches: Fetch[] = [];
+      let lookups = 0;
+      let hits = 0;
+      let failed = false;
+
+      // products: one root fetch, cached whole
+      const rootKey = `products:topProducts(first:${n})`;
+      const rootHit = lookup(rootKey, read);
+      lookups++;
+      if (rootHit) {
+        hits++;
+        touched.add(rootKey);
+        fetches.push({
+          subgraph: 'products',
+          status: 'hit',
+          badge: 'HIT',
+          detail: 'answered from the cache, the subgraph wasn’t called',
+          start: 0,
+          ms: HIT_MS,
+          called: false,
+          cacheControl: { private: false, public: true, maxAge: ttlLeft(rootHit) },
+        });
+      } else if (onlyIfCached) {
+        failed = true;
+        fetches.push({
+          subgraph: 'products',
+          status: 'error',
+          badge: 'NOT CACHED',
+          detail: 'fails with <code>NOT_IN_RESPONSE_CACHE</code>',
+          start: 0,
+          ms: HIT_MS,
+          called: false,
+          cacheControl: { private: false, public: true, maxAge: 60 },
+        });
+      } else {
+        if (write) {
+          store({
+            key: rootKey,
+            subgraph: 'products',
+            label: `topProducts(first: ${n})`,
+            ttl: 60,
+            tags: [`top-products-${n}`],
+            products: ids,
+            scope: null,
+          });
+        }
+        fetches.push({
+          subgraph: 'products',
+          status: 'miss',
+          badge: 'MISS',
+          detail: write ? 'fetched and stored for 60s' : `fetched, ${notStored}`,
+          start: 0,
+          ms: LATENCY.products,
+          called: true,
+          cacheControl: { private: false, public: true, maxAge: 60 },
+        });
+      }
+      const productsMs = fetches[0].ms;
+
+      // reviews: an _entities fetch, one entry per product
+      const cached: number[] = [];
+      const missing: number[] = [];
+      let minLeft = 30;
+      for (const id of ids) {
+        const key = `reviews:Product:${id}`;
+        const entry = lookup(key, read);
+        lookups++;
+        if (entry) {
+          hits++;
+          cached.push(id);
+          touched.add(key);
+          minLeft = Math.min(minLeft, ttlLeft(entry));
+        } else {
+          missing.push(id);
+        }
+      }
+      if (!failed) {
+        const chips = ids
+          .map(
+            id =>
+              `<span class="rcp-entity ${cached.includes(id) ? 'is-hit' : 'is-miss'}">${id}</span>`,
+          )
+          .join('');
+        const products = `<span class="rcp-entities" title="Products, cached or fetched">${chips}</span>`;
+        let fetch: Fetch = {
+          subgraph: 'reviews',
+          status: 'hit',
+          badge: 'HIT',
+          detail: `${products} every product cached, the subgraph wasn’t called`,
+          start: productsMs,
+          ms: HIT_MS,
+          called: false,
+          cacheControl: { private: false, public: false, maxAge: minLeft },
+        };
+        if (missing.length && onlyIfCached) {
+          failed = true;
+          fetch = {
+            ...fetch,
+            status: 'error',
+            badge: 'NOT CACHED',
+            detail: `${products} fails with <code>NOT_IN_RESPONSE_CACHE</code>`,
+          };
+        } else if (missing.length) {
+          const sent =
+            missing.length === 1 ? `only product ${missing[0]}` : `${missing.length} products`;
+          let detail = cached.length
+            ? `${products} ${sent} sent to the subgraph`
+            : `${products} all sent to the subgraph`;
+          detail += write ? ', each stored on its own for 30s' : `, ${notStored}`;
+          fetch = {
+            ...fetch,
+            status: 'miss',
+            badge: cached.length ? 'PARTIAL' : 'MISS',
+            detail,
+            ms: LATENCY.reviews,
+            called: true,
+            cacheControl: { private: false, public: false, maxAge: 30 },
+          };
+          if (write) {
+            for (const id of missing) {
+              store({
+                key: `reviews:Product:${id}`,
+                subgraph: 'reviews',
+                label: `Product:${id}`,
+                ttl: 30,
+                tags: [`product-${id}`],
+                products: [id],
+                scope: null,
+              });
+            }
+          }
+        }
+        fetches.push(fetch);
+      }
+
+      // accounts: private, so it's stored per user, and not at all without one
+      if (state.me && !failed) {
+        const key = `accounts:me:${scope}`;
+        const entry = scope ? lookup(key, read) : undefined;
+        lookups++;
+        const base = { subgraph: 'accounts', start: 0, called: false };
+        if (entry) {
+          hits++;
+          touched.add(key);
+          fetches.push({
+            ...base,
+            status: 'hit',
+            badge: 'HIT',
+            detail: `${scope}’s own entry`,
+            ms: HIT_MS,
+            cacheControl: { private: true, public: false, maxAge: ttlLeft(entry) },
+          });
+        } else if (onlyIfCached) {
+          failed = true;
+          fetches.push({
+            ...base,
+            status: 'error',
+            badge: 'NOT CACHED',
+            detail: 'fails with <code>NOT_IN_RESPONSE_CACHE</code>',
+            ms: HIT_MS,
+            cacheControl: { private: true, public: false, maxAge: 30 },
+          });
+        } else {
+          let detail = `fetched and stored for ${scope} only, for 30s`;
+          if (!scope)
+            detail = 'fetched, not stored: it’s private, and an anonymous request has no scope id';
+          else if (!write) detail = `fetched, ${notStored}`;
+          if (scope && write) {
+            store({
+              key,
+              subgraph: 'accounts',
+              label: 'me',
+              ttl: 30,
+              tags: [],
+              products: [],
+              scope,
+            });
+          }
+          fetches.push({
+            ...base,
+            status: 'miss',
+            badge: 'MISS',
+            detail,
+            ms: LATENCY.accounts,
+            called: true,
+            cacheControl: { private: true, public: false, maxAge: 30 },
+          });
+        }
+      }
+
+      renderResult(fetches, lookups, read ? hits : 0, failed, n);
+      renderEntries();
+    }
+
+    function renderResult(
+      fetches: Fetch[],
+      lookups: number,
+      hits: number,
+      failed: boolean,
+      n: number,
+    ) {
+      const rows = fetches
+        .map(f => {
+          const left = (f.start / SCALE) * 100;
+          const width = Math.max((f.ms / SCALE) * 100, 0);
+          return `<div class="rcp-fetch">
+            <span class="rcp-subgraph">${f.subgraph}</span>
+            <div class="rcp-track"><div class="rcp-bar is-${f.status}" style="left:${left}%;width:${width}%"></div></div>
+            <span class="rcp-ms">${f.ms} ms</span>
+            <div class="rcp-detail"><span class="rcp-badge is-${f.status}">${f.badge}</span> ${f.detail}</div>
+          </div>`;
+        })
+        .join('');
+
+      const total = Math.max(...fetches.map(f => f.start + f.ms));
+      const calls = fetches.filter(f => f.called).length;
+
+      const isPrivate = fetches.some(f => f.cacheControl.private);
+      let cacheControl = 'no-store, no-cache, must-revalidate';
+      if (!failed) {
+        const maxAge = Math.min(...fetches.map(f => f.cacheControl.maxAge));
+        const isPublic = fetches.every(f => f.cacheControl.public);
+        cacheControl = [isPrivate ? 'private' : isPublic ? 'public' : '', `max-age=${maxAge}`]
+          .filter(Boolean)
+          .join(', ');
+      }
+
+      let cacheStatus = 'hive-router; hit';
+      let statusShort = 'hit';
+      if (hits === 0) {
+        cacheStatus = 'hive-router; fwd=uri-miss';
+        statusShort = 'miss';
+      } else if (hits < lookups) {
+        cacheStatus = 'hive-router; fwd=uri-miss; detail=partial';
+        statusShort = 'partial';
+      }
+
+      let cacheTag = '<i>not sent, a CDN may not store this response</i>';
+      if (!failed && !isPrivate) {
+        cacheTag = [
+          'subgraph-products',
+          'subgraph-reviews',
+          'type-products-Query',
+          'type-reviews-Product',
+          `top-products-${n}`,
+          ...Array.from({ length: n }, (_, i) => `product-${i + 1}`),
+        ].join(',');
+      }
+
+      const stat = (value: string, label: string) =>
+        `<div class="rcp-stat"><div class="rcp-stat-value">${value}</div><div class="rcp-stat-label">${label}</div></div>`;
+
+      let note = '';
+      if (failed)
+        note = 'The cache couldn’t answer every fetch, so the client gets a <code>504</code>.';
+      else if (state.client === 'no-cache')
+        note =
+          'The client sent <code>no-cache</code>: the cache wasn’t read, but the fresh responses were stored for everyone.';
+
+      $('.rcp-result').innerHTML = `
+        ${rows}
+        <div class="rcp-stats">
+          ${stat(String(calls), calls === 1 ? 'request' : 'requests')}
+          ${stat(`${total} ms`, 'spent on fetches')}
+          ${stat(statusShort, 'cache result')}
+        </div>
+        ${note ? `<p class="rcp-note">${note}</p>` : ''}
+        <div class="rcp-headers">
+          <div><b>Cache-Control:</b> ${cacheControl}</div>
+          <div><b>Cache-Status:</b> ${cacheStatus}</div>
+          <div><b>Cache-Tag:</b> ${cacheTag}</div>
+        </div>`;
+    }
+
+    function renderEntries() {
+      expire();
+      $('.rcp-clock').textContent = now ? `· ${now}s later` : '';
+      const list = [...entries.values()];
+      if (!list.length) {
+        $('.rcp-entries').innerHTML = '<p class="rcp-empty">Nothing yet.</p>';
+        return;
+      }
+      $('.rcp-entries').innerHTML = list
+        .map(e => {
+          const left = ttlLeft(e);
+          const scope = e.scope ? `<span class="rcp-badge is-scope">scope ${e.scope}</span>` : '';
+          const tags = e.tags.length
+            ? `<span class="rcp-entry-tags">${e.tags.join(', ')}</span>`
+            : '';
+          return `<div class="rcp-entry ${touched.has(e.key) ? 'is-touched' : ''}">
+            <span class="rcp-subgraph">${e.subgraph}</span>
+            <span class="rcp-entry-key">${e.label} ${scope} ${tags}</span>
+            <span class="rcp-ttl">${left}s left
+              <span class="rcp-track"><span class="rcp-bar" style="width:${(left / e.ttl) * 100}%"></span></span>
+            </span>
+            <span class="rcp-hits" title="hits">×${e.hits}</span>
+          </div>`;
+        })
+        .join('');
+    }
+
+    const invalidations: { label: string; body: object; removes: (e: Entry) => boolean }[] = [
+      {
+        label: 'Product:2',
+        body: { kind: 'entity', type: 'Product', key: { id: '2' } },
+        removes: e => e.products.includes(2),
+      },
+      {
+        label: 'Every Product in reviews',
+        body: { kind: 'type', subgraph: 'reviews', type: 'Product' },
+        removes: e => e.subgraph === 'reviews',
+      },
+      {
+        label: 'Tag top-products-3',
+        body: { kind: 'cache_tag', subgraphs: ['products'], cache_tag: 'top-products-3' },
+        removes: e => e.tags.includes('top-products-3'),
+      },
+      {
+        label: 'Alice’s data',
+        body: { kind: 'scope', scope: 'Alice' },
+        removes: e => e.scope === 'Alice',
+      },
+      {
+        label: 'All of products',
+        body: { kind: 'subgraph', subgraph: 'products' },
+        removes: e => e.subgraph === 'products',
+      },
+    ];
+
+    $('.rcp-invalidations').innerHTML = invalidations
+      .map(
+        (inv, i) => `<button type="button" class="rcp-button" data-i="${i}">${inv.label}</button>`,
+      )
+      .join('');
+    $('.rcp-invalidations').addEventListener('click', event => {
+      const button = (event.target as HTMLElement).closest<HTMLElement>('[data-i]');
+      if (!button) return;
+      const inv = invalidations[Number(button.dataset.i)];
+      expire();
+      let count = 0;
+      for (const [key, entry] of entries) {
+        if (!inv.removes(entry)) continue;
+        entries.delete(key);
+        count++;
+      }
+      touched = new Set();
+      $('.rcp-log').innerHTML =
+        `POST /invalidation ${JSON.stringify([inv.body])}<br><b>202</b> {"count":${count}}`;
+      renderEntries();
+    });
+
+    root.querySelectorAll<HTMLElement>('.rcp-segmented').forEach(group => {
+      group.addEventListener('click', event => {
+        const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
+        if (!button) return;
+        group
+          .querySelectorAll('button')
+          .forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+        state[group.dataset.group as keyof typeof state] = button.dataset.value ?? '';
+        renderQuery();
+      });
+    });
+
+    $('.rcp-send').addEventListener('click', send);
+    $('.rcp-wait').addEventListener('click', () => {
+      now += 15;
+      touched = new Set();
+      renderEntries();
+    });
+    $('.rcp-reset').addEventListener('click', () => {
+      now = 0;
+      entries = new Map();
+      touched = new Set();
+      $('.rcp-result').innerHTML =
+        '<p class="rcp-empty">Send the query to see how each subgraph fetch goes.</p>';
+      $('.rcp-log').innerHTML = '';
+      renderEntries();
+    });
+
+    renderQuery();
+    renderEntries();
+  });
+</script>

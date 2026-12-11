@@ -1,0 +1,125 @@
+---
+title: Response Caching in Hive Router
+description:
+  Hive Router can now cache what subgraphs return, in memory or in Redis. Root fetches are cached
+  whole, entities one by one, private data per user, and you can remove entries by subgraph, type,
+  entity, cache tag or user.
+date: 2026-12-08
+authors: [kamil]
+---
+
+import { Callout } from '@hive/design-system/hive-components/callout'
+import Diagram from '../../../../components/product-updates/response-cache/Diagram.astro'
+import Playground from '../../../../components/product-updates/response-cache/Playground.astro'
+
+[Hive Router](/docs/router) can now cache subgraph responses. When the next request needs the same
+data, the router answers from the cache and skips the subgraph.
+
+It's off by default:
+
+```yaml title="router.config.yaml"
+response_cache:
+  enabled: true
+```
+
+Your subgraphs decide what's cached and for how long, with the `Cache-Control` header they already
+send, or with `@cacheControl` in the schema. A response without either isn't cached, so turning the
+cache on never caches data by accident.
+
+<Playground>
+
+## Try it
+
+The playground below runs in your browser. It follows the router's rules on a small supergraph with
+three subgraphs:
+
+- `products` answers `topProducts` with `Cache-Control: public, max-age=60`
+- `reviews` resolves `Product.reviews` with `Cache-Control: max-age=30`
+- `accounts` answers `me` with `Cache-Control: private, max-age=30`
+
+Send the query twice, switch `$first` from 3 to 4, log in as Alice, wait for entries to expire, or
+remove some of them.
+
+</Playground>
+
+## The router caches fetches, not responses
+
+The router splits each client operation into subgraph fetches, and caches each fetch on its own. So
+one response can be built partly from the cache and partly from subgraphs. To cache whole responses,
+put a CDN in front of the router. The router sends the headers it needs.
+
+<Diagram name="layers" />
+
+## Entities are cached one by one
+
+A root fetch, like `topProducts`, is one entry. An entity fetch is different: each entity gets its
+own entry. If a fetch needs four products and three are cached, only the fourth goes to the
+subgraph. The same entity is reused by every operation that needs it, whichever query asked for it
+first.
+
+<Diagram name="entities" />
+
+## Private data stays private
+
+A subgraph marks data that belongs to one user with `Cache-Control: private`. The router stores it
+only under a **scope**, an id you take from the request, like the JWT `sub` claim. One user's
+entries are never used for another user. A request without an id, like an anonymous one, isn't
+cached at all.
+
+```yaml title="router.config.yaml"
+response_cache:
+  subgraphs:
+    all:
+      scope:
+        expression: '.request.jwt.claims.sub'
+```
+
+<Diagram name="scopes" />
+
+Requests that forward credentials to a subgraph, like an `Authorization` header, count as private
+too, unless the subgraph says `public`.
+
+## Remove entries before they expire
+
+Entries go away when their lifetime ends. When data changes earlier, tell the router through a
+separate invalidation endpoint. It removes entries by subgraph, by type, by `@cacheTag`, by entity
+key, or by scope id.
+
+```bash
+curl -X POST "http://127.0.0.1:4001/invalidation" \
+  -H "Authorization: ${HIVE_RESPONSE_CACHE_INVALIDATION_KEY}" \
+  -H "Content-Type: application/json" \
+  -d '[{ "kind": "entity", "type": "Product", "key": { "id": "2" } }]'
+```
+
+Invalidating an entity needs no schema change. It also removes root entries that contain the entity,
+like a cached list of products.
+
+<Diagram name="invalidation" />
+
+## What else is in
+
+- **Memory or Redis.** Entries live in memory by default. Redis shares them between replicas and
+  keeps them across restarts. Redis Cluster and TLS work too. If Redis fails, the router pauses the
+  cache and keeps answering from subgraphs.
+- **Headers in the key.** `key_headers` stores one entry per value of a header, like
+  `accept-language`.
+- **Client control.** Clients can send `Cache-Control: no-cache` to skip the cache, `no-store` to
+  keep their request out of it, or `only-if-cached` to check that the cache is warm.
+- **CDN headers.** The router merges `Cache-Control` from every fetch, hits included, adds `Vary`,
+  and lists cache tags in the header your CDN reads: `Cache-Tag`, `Surrogate-Key` or
+  `Edge-Cache-Tag`.
+- **Debugging.** `debug_header: true` adds a `Cache-Status` header to each response, and every
+  lookup gets a trace span.
+- **Metrics.** Hits, misses, writes, store latency, invalidations and memory size, per subgraph.
+
+<Callout type="info">
+  Mutations and subscriptions never read or write the cache. A response with errors, a `Set-Cookie`
+  header or a status other than 2xx is never stored.
+</Callout>
+
+---
+
+- [Guide](/docs/router/guides/response-caching)
+- [Configuration reference](/docs/router/configuration/response_cache)
+- [Metrics](/docs/router/observability/metrics#response-cache)
