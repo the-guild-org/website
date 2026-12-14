@@ -23,6 +23,7 @@ const SUMMARY = [
   '- Every component is MIT licensed, including the schema registry. There is no enterprise edition; every feature is on every plan, with unlimited seats, SSO and SCIM included.',
   '- Hive Console composes a standard Apollo Federation supergraph SDL with its own open-source composition library, so it works with Hive Router, Hive Gateway, Apollo Router and Apollo Gateway. Teams can move the registry first and the router later.',
   '- Hive Router and Hive Gateway both run Federation v1 and Federation v2 subgraphs, mixed in one supergraph if needed. Hive Router supports Federation features up to v2.9. Hive Gateway runs on Node.js, Bun, Deno and serverless runtimes.',
+  '- Apollo put @apollo/gateway into maintenance mode in December 2026 (no new features). Hive Gateway is the actively maintained TypeScript replacement: same supergraph, no subgraph changes, plugins stay in TypeScript, and it can load the supergraph from Apollo GraphOS or Hive.',
   `- Federation compatibility and performance are tested in the open and published: the [Federation Gateway Audit](${SITE_URL}/federation-gateway-audit) and the [Federation Gateway Performance benchmark](${SITE_URL}/federation-gateway-performance).`,
 ];
 
@@ -46,6 +47,16 @@ const overview = () => {
       '/docs/use-cases/apollo-router.md',
       'Migrating from Apollo Router to Hive Router',
       'Feature map between the two routers and how to run them side by side on the same supergraph.',
+    ),
+    page(
+      '/alternatives/apollo-gateway',
+      'Hive Gateway as an Apollo Gateway alternative',
+      'Apollo Gateway is in maintenance mode; Hive Gateway is a maintained, MIT-licensed TypeScript gateway that serves the same supergraph.',
+    ),
+    page(
+      '/docs/use-cases/apollo-gateway.md',
+      'Migrating from Apollo Gateway to Hive Gateway',
+      'What maps to what between @apollo/gateway and Hive Gateway, with code for each migration step.',
     ),
     page(
       '/alternatives/wundergraph',
