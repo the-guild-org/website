@@ -40,8 +40,10 @@ Your deployed external composition service needs to be available publicly, to ma
 Hive Cloud service to communicate with it. Don't worry: we've implemented a security layer to make
 sure only Hive can communicate with your service.
 
-Hive Cloud uses Cloudflare Worker to communicate with your service. This means that service's
-address must contain a valid hostname (not an IP address), and the port must be standard.
+Hive Cloud sends requests to your service from **Cloudflare's network**, so they originate from
+[Cloudflare's IP ranges](https://www.cloudflare.com/ips/). Your service's address must contain a
+valid hostname (not an IP address), and the port must be standard. See
+[Outgoing Requests and IP Allowlisting](/docs/schema-registry/outgoing-requests) for details.
 
 </Callout>
 
@@ -183,7 +185,9 @@ await server.listen({
 To make sure your server is only receiving requests from Hive, you can use the secret provided in
 the configuration and verify the signature of the request.
 
-> Please contact us if you need to limit access by whitelisting an IP address.
+> Requests originate from [Cloudflare's IP ranges](https://www.cloudflare.com/ips/), which are shared
+> with other Cloudflare customers. You can allowlist them, but always verify the signature as well.
+> See [Outgoing Requests and IP Allowlisting](/docs/schema-registry/outgoing-requests).
 
 The logic of verifying the signature is as follows:
 
