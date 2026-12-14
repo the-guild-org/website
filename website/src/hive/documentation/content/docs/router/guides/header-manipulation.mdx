@@ -187,16 +187,17 @@ this:
    - `stale-while-revalidate`
    - `stale-if-error`
 4. Grants hold only when **every** subgraph sets them:
-   - `public` - if a single subgraph omits `public`, is `private`, or does not emit a
-     `Cache-Control` header at all, the merged value does **not** contain `public`.
+   - `public` - if a single subgraph omits `public` or is `private`, the merged value does **not**
+     contain `public`.
    - `immutable` - same rule as `public`.
 5. Restrictions are kept if **any** subgraph sets them: `must-revalidate`, `proxy-revalidate`,
    `must-understand`, and `no-transform`.
-6. An unknown directive, or a duration without a value or with a non-numeric value
-   (`max-age=abc`), results in `no-store, no-cache`. The router can't tell whether an unknown
-   directive was meant to be restrictive, so it treats it as if it was, instead of ignoring that
-   subgraph's value. Flag directives keep working if they carry an argument: `public=1` is merged as
-   `public`, and the argument is ignored.
+6. An unknown directive, like a vendor extension, is skipped and left out of the result, as RFC 9111
+   asks. A header with no directive the router knows, or a duration without a value or with a
+   non-numeric value (`max-age=abc`), results in `no-store, no-cache`. Flag directives keep working
+   if they carry an argument: `public=1` is merged as `public`, and the argument is ignored.
+7. A directive sent more than once, in one header or across several `Cache-Control` lines, keeps its
+   lowest value. Durations are read in the quoted form too, like `max-age="60"`.
 
 For example, merging `public, max-age=300, stale-while-revalidate=60` with
 `private, max-age=120, no-transform` produces `private, max-age=120, stale-while-revalidate=60,
@@ -208,6 +209,8 @@ subgraphs returned when any of the following is true:
 - A subgraph executor error occurred (network failure, bad status, etc.).
 - A subgraph response contained a GraphQL-level error (a non-empty `errors` array).
 - The operation is a mutation.
+- A subgraph returned data without a `Cache-Control` header. It didn't say its data can be cached,
+  so the response isn't. A `default` on the propagate rule fills in for it (see below).
 
 This also applies to a `Cache-Control` set by a plugin in
 [`on_execute`](/docs/router/customizations/plugin-system/hooks#on_execute), so a plugin can make the
@@ -234,14 +237,14 @@ headers:
           default: "public, max-age=180"
 ```
 
-Because a subgraph that emits **no** `Cache-Control` header strips `public` from the merged result,
-the `default` is your safety net. If you are not sure whether every subgraph will emit a
-`Cache-Control` header, set a `default` (like `public, max-age=180` above) - it is applied for any
-subgraph that does not provide one, so the merge can still produce a `public` result. If you skip the
-`default`, you must make sure **all** subgraphs emit a `public` `Cache-Control` header, otherwise the
-merged response will never be `public`. The merge itself **still works either way** - you only lose the
-`public` directive; every other directive (`max-age`, `must-revalidate`, etc.) is still merged
-normally.
+A subgraph that sends **no** `Cache-Control` header makes the whole response
+`no-store, no-cache, must-revalidate`. The `default` fixes that: it's used for each subgraph that
+doesn't send a header, as if that subgraph had sent it, and merged with the others. Without a
+`default`, every subgraph a request uses has to send `Cache-Control`, or the response can't be
+cached. To set a value for one subgraph only, use an `insert` rule under that subgraph instead.
+
+With [response caching](/docs/router/guides/response-caching) on, a cache hit is merged like the
+subgraph response it replaces, minus the time it already spent in the cache.
 
 If you do **not** propagate `Cache-Control`, the merge is inactive and the header is not forwarded.
 This is the safer default: you have to explicitly _not_ propagate to disable merging, rather than

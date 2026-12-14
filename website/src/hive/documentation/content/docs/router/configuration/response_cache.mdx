@@ -1,0 +1,275 @@
+---
+title: 'response_cache'
+---
+
+The `response_cache` configuration controls caching of subgraph responses. It's off by default.
+
+For how caching works, what's stored and how to invalidate it, see
+**[Response Caching](/docs/router/guides/response-caching)**.
+
+```yaml title="router.config.yaml"
+response_cache:
+  enabled: true
+  subgraphs:
+    all:
+      fallback_ttl: 60s
+  storage:
+    type: redis
+    redis:
+      urls: ['redis://localhost:6379']
+  invalidation:
+    enabled: true
+    shared_key:
+      expression: env("HIVE_RESPONSE_CACHE_INVALIDATION_KEY")
+```
+
+## Options
+
+### `enabled`
+
+- **Type:** `boolean`
+- **Default:** `false`
+
+Turns response caching on.
+
+### `client_cache_control`
+
+- **Type:** `boolean`
+- **Default:** `true`
+
+Honors `no-cache`, `no-store` and `only-if-cached` in the client's `Cache-Control` request header.
+Set it to `false` to ignore them, for example when browser hard reloads skip the cache too often. It
+doesn't stop someone who skips the cache on purpose with new variables or queries: use rate limiting
+or persisted documents for that. See
+[Client `Cache-Control`](/docs/router/guides/response-caching#client-cache-control).
+
+### `debug_header`
+
+- **Type:** `boolean`
+- **Default:** `false`
+
+Adds the standard [`Cache-Status`](https://www.rfc-editor.org/rfc/rfc9211) header to query
+responses:
+
+- `hive-router; hit` when everything came from the cache
+- `hive-router; fwd=uri-miss` when nothing did (lookups skipped by a client `no-cache` count as
+  misses)
+- `hive-router; fwd=uri-miss; detail=partial` when some parts did
+
+It's left out when the request didn't use the cache, for example a mutation. It tells anyone what's
+cached, so use it for debugging only.
+
+### `subgraphs`
+
+Settings for every subgraph under `all`, and overrides under a subgraph's name. A field set on a
+subgraph replaces the same field from `all`, for that subgraph only.
+
+```yaml title="router.config.yaml"
+response_cache:
+  subgraphs:
+    all:
+      fallback_ttl: 60s
+      scope:
+        expression: '.request.jwt.claims.sub'
+    products:
+      key_headers: [accept-language]
+    accounts:
+      enabled: false
+```
+
+#### `enabled`
+
+- **Type:** `boolean`
+- **Default:** `true`
+
+Caches the subgraph's responses.
+
+#### `fallback_ttl`
+
+- **Type:** `string` (duration, like `60s` or `5m`)
+- **Default:** none
+
+How long to keep a response whose `Cache-Control` has no `max-age` or `s-maxage`, but still says it
+can be cached, with `public`, `private`, `must-revalidate`, `proxy-revalidate`, `stale-if-error` or
+`stale-while-revalidate`. It doesn't apply to a response without `Cache-Control`: such a response is
+never stored, unless [`@cacheControl`](/docs/router/guides/response-caching#cachecontrol-in-the-supergraph)
+gives it a lifetime.
+
+#### `cache_control`
+
+- **Type:** `object` with `missing_max_age`
+- **Default:** `missing_max_age: zero`
+
+How [`@cacheControl`](/docs/router/guides/response-caching#cachecontrol-in-the-supergraph) hints
+are read for the subgraph. Only applies to subgraphs that use `@cacheControl`.
+
+| Field             | Default | Description                                                                                                                                                                                                         |
+| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `missing_max_age` | `zero`  | `zero`: a root field, a field returning an object, interface or union, or an entity type with no `maxAge` counts as `0`, so it isn't cached. `unlimited`: a missing `maxAge` adds no limit, the field above or the header decides. |
+
+```yaml title="router.config.yaml"
+response_cache:
+  subgraphs:
+    products:
+      cache_control:
+        missing_max_age: unlimited
+```
+
+See [`missing_max_age`](/docs/router/guides/response-caching#missing_max_age).
+
+#### `scope`
+
+- **Type:** `object` with `expression`
+- **Default:** none
+
+An expression that returns an id for whoever the request belongs to, like a user. Private responses
+are stored per id, and aren't stored when there's no id. The expression sees `.request.headers` and
+`.request.jwt.claims`, and must return a string. See
+[Private responses and scopes](/docs/router/guides/response-caching#private-responses-and-scopes).
+
+#### `key_headers`
+
+- **Type:** `string[]`
+- **Default:** `[]`
+
+Headers of the subgraph request (after header rules run) whose values are part of the cache key. If
+a response's `Vary` lists a header that isn't here, the response isn't stored. See
+[Headers in the key](/docs/router/guides/response-caching#headers-in-the-key).
+
+#### `indexes`
+
+- **Type:** `object`
+- **Default:** every index on
+
+Which invalidation indexes the router keeps up to date. Each index means extra Redis keys and
+writes. If you never invalidate by some kind, turn its index off to save that work. Each flag can be
+set on its own.
+
+| Field       | Lets you invalidate by |
+| ----------- | ---------------------- |
+| `subgraph`  | `kind: subgraph`       |
+| `type`      | `kind: type`           |
+| `cache_tag` | `kind: cache_tag`      |
+| `entity`    | `kind: entity`         |
+| `scope`     | `kind: scope`          |
+
+See [Indexes](/docs/router/guides/response-caching#indexes).
+
+### `storage`
+
+#### `type`
+
+- **Type:** `memory` or `redis`
+- **Default:** `memory`
+
+Where entries are stored.
+
+#### `max_entry_size`
+
+- **Type:** `string` (size, like `1MB`)
+- **Default:** `1MB`
+
+Entries larger than this aren't stored.
+
+#### `memory.max_size`
+
+- **Type:** `string` (size, like `64MB`)
+- **Default:** `64MB`
+
+The total size of the cache in memory, including the router's own bookkeeping.
+
+#### `redis`
+
+Required when `type` is `redis`. Needs Redis 7.0 or newer.
+
+```yaml title="router.config.yaml"
+response_cache:
+  storage:
+    type: redis
+    redis:
+      urls: ['rediss://redis.internal:6379']
+      key_prefix: 'hive_response_cache:'
+      cluster: false
+      subgraph_hash_tag: false
+      username:
+        expression: env("REDIS_USERNAME")
+      password:
+        expression: env("REDIS_PASSWORD")
+      pool_size: 5
+      fetch_timeout: 150ms
+      insert_timeout: 500ms
+      invalidate_timeout: 1s
+      required_to_start: false
+```
+
+| Field                | Type                     | Default                | Description                                                                                                                                             |
+| -------------------- | ------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `urls`               | `string[]`               | required               | Redis URLs. One, unless it's a cluster: then some of its nodes. `rediss://` connects over TLS, trusting the system's certificates (or `SSL_CERT_FILE`). |
+| `key_prefix`         | `string`                 | `hive_response_cache:` | Goes before every key. Use a prefix only the cache uses if other apps share the Redis.                                                                  |
+| `cluster`            | `boolean`                | `false`                | Connects to a Redis cluster.                                                                                                                            |
+| `subgraph_hash_tag`  | `boolean`                | `false`                | In a cluster, puts all entries of a subgraph on the same node, so a fetch is read with one `MGET`. A busy subgraph then loads that one node.            |
+| `username`           | `string` or `expression` | none                   | Username for Redis ACLs.                                                                                                                                |
+| `password`           | `string` or `expression` | none                   | Password.                                                                                                                                               |
+| `pool_size`          | `integer`                | `5`                    | Connections in the pool.                                                                                                                                |
+| `fetch_timeout`      | duration                 | `150ms`                | A read slower than this counts as a miss.                                                                                                               |
+| `insert_timeout`     | duration                 | `500ms`                | A write slower than this is dropped. Must be under `10s`.                                                                                               |
+| `invalidate_timeout` | duration                 | `1s`                   | A step of an invalidation slower than this fails the request. The caller can send it again.                                                             |
+| `required_to_start`  | `boolean`                | `false`                | Fails startup when Redis isn't reachable. Otherwise the cache is skipped until a connection is made.                                                    |
+
+### `invalidation`
+
+An endpoint to remove entries before they expire. It only starts when response caching is on. See
+[Invalidation](/docs/router/guides/response-caching#invalidation).
+
+| Field        | Type                     | Default          | Description                                                                            |
+| ------------ | ------------------------ | ---------------- | -------------------------------------------------------------------------------------- |
+| `enabled`    | `boolean`                | `false`          | Starts the endpoint.                                                                   |
+| `listen`     | `string`                 | `127.0.0.1:4001` | Its own address, not the router's port.                                                |
+| `path`       | `string`                 | `/invalidation`  | The path.                                                                              |
+| `shared_key` | `string` or `expression` | required         | Sent in the `Authorization` header, without a `Bearer` prefix. At least 32 characters. |
+
+```yaml title="router.config.yaml"
+response_cache:
+  invalidation:
+    enabled: true
+    listen: 127.0.0.1:4001
+    shared_key:
+      expression: env("HIVE_RESPONSE_CACHE_INVALIDATION_KEY")
+```
+
+### `cdn`
+
+Headers for a CDN in front of the router. See
+[CDN caching](/docs/router/guides/response-caching#cdn-caching).
+
+#### `vary`
+
+- **Type:** `string[]`
+- **Default:** `[]`
+
+Client headers added to `Vary` on every query response, so a CDN keeps a separate copy for each
+value. List every client header your `key_headers` come from. `*` isn't allowed.
+
+#### `cache_tags`
+
+A header listing what the response contains, to purge the CDN by.
+
+| Field       | Type      | Default      | Description                                                                                  |
+| ----------- | --------- | ------------ | -------------------------------------------------------------------------------------------- |
+| `enabled`   | `boolean` | `false`      | Sends the header.                                                                            |
+| `cdn`       | `string`  | `cloudflare` | `cloudflare`, `fastly`, `akamai` or `custom`. Picks the header, delimiter and limits.        |
+| `header`    | `string`  | none         | `custom` only: the header name. Not one the response needs, like `cache-control`.            |
+| `delimiter` | `string`  | none         | `custom` only: one space or printable ASCII character between labels, not a letter or digit. |
+| `max_bytes` | `integer` | `8192`       | `custom` only: the header's largest size.                                                    |
+
+```yaml title="router.config.yaml"
+response_cache:
+  cdn:
+    vary: [accept-language]
+    cache_tags:
+      enabled: true
+      cdn: custom
+      header: X-Cache-Tags
+      delimiter: ','
+      max_bytes: 8192
+```

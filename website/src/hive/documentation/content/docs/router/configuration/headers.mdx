@@ -74,11 +74,13 @@ this safe behavior **cannot be turned off**.
 
 - You **must** use `algorithm: append`. Any other algorithm is rejected at compile time, because
   propagating `Cache-Control` across subgraphs without the restrictive merge is unsafe.
-- A `private` or `no-cache` subgraph **always wins** over a `public` one. Mutations and errored
-  responses are **never** cached.
+- A `private` or `no-cache` subgraph **always wins** over a `public` one. Mutations, errored
+  responses and responses with data from a subgraph that sent no `Cache-Control` are **never**
+  cached. A `default` on the propagate rule fills in for such a subgraph.
 - Durations (`max-age`, `s-maxage`, `stale-while-revalidate`, `stale-if-error`) use the shortest
-  value. Unknown directives and missing or non-numeric duration values result in
-  `no-store, no-cache`. Arguments on flag directives such as `public=1` are ignored.
+  value. Unknown directives are skipped. A header with no directive the router knows, or a missing or
+  non-numeric duration value, results in `no-store, no-cache`. Arguments on flag directives such as
+  `public=1` are ignored.
 - If you don't propagate `Cache-Control`, the merge is inactive and the header is not forwarded.
 
 This matters because without it, a single mis-configured subgraph can silently cache private data or cache a
