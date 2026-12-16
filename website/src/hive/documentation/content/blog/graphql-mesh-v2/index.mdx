@@ -1,12 +1,11 @@
 ---
-title: "Introducing GraphQL Mesh v2: Federate Any API"
+title: "GraphQL Mesh v2: Open Source Connectors for REST, gRPC, SQL and Any API"
 authors: [arda]
-tags: [graphql, graphql-mesh, graphql-federation, openapi, hive]
+tags: [graphql, graphql-mesh, graphql-federation, apollo-connectors, openapi, rest, grpc, hive]
 date: 2026-12-16
 description:
-  GraphQL Mesh v2 turns REST, OpenAPI, SQL, gRPC, Thrift, and more into Federation-ready GraphQL
-  sources through declarative SDL, HTTP/REST Connectors, and Mesh protocol integrations, then
-  composes and serves them on Hive Gateway and Connect-compatible peers.
+  GraphQL Mesh v2 brings REST, gRPC, SQL and more into GraphQL Federation with declarative SDL. It
+  is compatible with Apollo Connectors, MIT licensed, and runs on any gateway.
 ---
 
 *Your APIs. Your schema. Your Federation stack.*
@@ -21,9 +20,24 @@ What if integrating an API into a graph didn't require adopting a particular gat
 
 Today, we're excited to introduce GraphQL Mesh v2: an open, declarative, and platform-independent Federation framework for any API.
 
+Here is what that means in practice:
+
+- **Compatible with Apollo Connectors.** Mesh v2 adopts the `@connect` and `@source` directives for HTTP and REST APIs, so the same schema runs on Apollo Router and on [Hive Gateway](https://the-guild.dev/graphql/hive/gateway).
+- **Not only REST.** The same declarative model covers SQL databases, MongoDB, Neo4j, gRPC, Thrift, SOAP, OData, and existing GraphQL APIs.
+- **No platform required.** GraphQL Mesh and Hive Gateway are MIT licensed. You don't need a vendor account, a hosted registry, or a particular gateway to compose and run your graph.
+- **Generate, hand-write, or both.** Start from an OpenAPI document or a database, write the SDL yourself, or let a coding agent do it.
+
+## The first, the most used, and now the most complete
+
+When [Uri announced GraphQL Mesh in March 2020](https://x.com/UriGoldshtein/status/1242118500795236353), it was the first library that let you query REST, gRPC, SOAP, and SQL sources through GraphQL without changing those sources and without writing a service in front of them.
+
+Since then it has become, as far as we know, the most widely used library of its kind. That is the reason v2 is both advanced and practical: its features come from years of issues, pull requests, and production deployments, not from a whiteboard.
+
+With v2, we believe Mesh is also the most complete way to connect APIs to a graph. We don't know of another library or vendor that covers all of this in one place: HTTP Connectors, databases, RPC protocols, event-driven subscriptions, cross-source relationships, schema transforms, and open specifications, on the gateway of your choice.
+
 ## A journey from configuration to a common language
 
-The first version of Mesh made it possible to bring very different APIs together through a configuration file. You could point Mesh at an OpenAPI document, a database, or a SOAP service and start exploring them through GraphQL.
+The first version of Mesh (v0, configured through `.meshrc.yaml`) made it possible to bring very different APIs together through a configuration file. You could point Mesh at an OpenAPI document, a database, or a SOAP service and start exploring them through GraphQL.
 
 With v1, Mesh embraced Federation. Schema generation and composition became independent of execution, opening the door to schema registries, existing federated graphs, and different deployment models.
 
@@ -32,11 +46,6 @@ But there was still an opportunity to simplify things further. Why should the co
 GraphQL already has a language for describing APIs. What if we could use that same language to describe how those APIs work?
 
 That's the idea behind Mesh v2.
-
-```mermaid
-flowchart LR
-    A["v0: Configuration-driven integration"] --> B["v1: Federation"] --> C["v2: Declarative SDL"]
-```
 
 GraphQL SDL becomes the integration contract. It describes not only the fields your clients can query, but also how those fields connect to existing systems.
 
@@ -106,32 +115,34 @@ With v2, you can choose the approach that makes sense for each integration. All 
 
 [Generate](https://graphql-mesh.dev/v2/paths/generate) · [Hand-write](https://graphql-mesh.dev/v2/paths/hand-write) · [Generate, then edit](https://graphql-mesh.dev/v2/paths/generate-then-edit)
 
-## Embracing HTTP/REST Connectors
+## Compatible with Apollo Connectors
 
-HTTP integrations have always been a major part of Mesh. HTTP/REST Connectors (`@connect` / `@source`) give the GraphQL ecosystem a shared way to describe HTTP operations in SDL.
+HTTP integrations have always been a major part of Mesh. Apollo Connectors introduced the `@connect` and `@source` directives, which give the GraphQL ecosystem a shared way to describe HTTP and REST operations in SDL. Throughout this post and the Mesh documentation we call them HTTP/REST Connectors.
 
 Rather than maintaining a separate dialect for the same problem, Mesh v2 embraces that shared contract.
 
 Here's a small example of a field backed by a REST endpoint:
 
 ```graphql
-review(id: ID!): Review
-  @connect(
-    source: "reviews"
-    http: { GET: "/reviews/{$args.id}" }
-    selection: """
-      id
-      rating
-      comment: body
-    """
-  )
+type Query {
+  review(id: ID!): Review
+    @connect(
+      source: "reviews"
+      http: { GET: "/reviews/{$args.id}" }
+      selection: """
+        id
+        rating
+        comment: body
+      """
+    )
+}
 ```
 
 The upstream API calls the field `body`. Your GraphQL API calls it `comment`. The mapping lives right alongside the field, without a separate custom resolver.
 
 Mesh can generate Connectors from existing API descriptions, transform them, or work with Connectors you write yourself. Compatible Connector schemas can execute directly on Apollo Router and Hive Gateway.
 
-Already using Apollo Router? You can use Mesh to build your Connector subgraphs without replacing your gateway.
+Already using Apollo Router? You can use Mesh to build your Connector subgraphs without replacing your gateway. And if you already have Apollo Connectors schemas, you can run them on Hive Gateway, which is MIT licensed and has no request limits.
 
 [Explore HTTP/REST Connectors](https://graphql-mesh.dev/v2/protocols/http-rest) · [Try community Connector schemas](https://graphql-mesh.dev/v2/examples/community-connectors)
 
@@ -281,6 +292,25 @@ The Microsoft Graph and FHIR examples are particularly interesting if you want t
 
 [HTTP/REST and SOAP](https://graphql-mesh.dev/v2/protocols/http-rest) · [Microsoft Graph](https://graphql-mesh.dev/v2/examples/microsoft-graph) · [FHIR](https://graphql-mesh.dev/v2/examples/fhir) · [GraphQL HTTP](https://graphql-mesh.dev/v2/protocols/graphql)
 
+## GraphQL Mesh v2 and Apollo Connectors
+
+Mesh v2 is not a replacement for Apollo Connectors. It implements the same contract for HTTP APIs and extends the idea to everything else. If you are deciding where to start, this is how the two relate:
+
+| | GraphQL Mesh v2 | Apollo Connectors |
+| --- | --- | --- |
+| HTTP and REST APIs | Yes, with `@connect` and `@source` | Yes, with `@connect` and `@source` |
+| Other sources | SQL, MongoDB, Neo4j, gRPC, ConnectRPC, Twirp, Thrift, SOAP, OData, GraphQL | Not covered; you write a subgraph service |
+| Where it runs | Hive Gateway (in-process), Apollo Router (HTTP Connectors), or any GraphQL server through `buildSubgraphSchema` | Apollo Router |
+| Composition | Mesh Compose, locally or in CI, with any registry or none | Apollo composition |
+| Platform account | Not required | Apollo Router connects to GraphOS |
+| License | MIT | Elastic License v2 (Apollo Router) |
+| Subscriptions | Event-driven subscriptions (EDFS) and webhooks | `@connect` applies to `Query` and `Mutation` fields |
+| Specifications | Open, versioned, and open to other implementers | Published by Apollo |
+
+The Apollo column reflects Apollo's public documentation at the time of writing.
+
+Comparing the platforms as a whole? See [Hive and Apollo GraphOS side by side](https://the-guild.dev/graphql/hive/alternatives/apollo).
+
 ## The real value is in the relationships
 
 Generating GraphQL fields from an existing API is useful. Connecting those fields to the rest of your graph is where things get really interesting.
@@ -341,7 +371,7 @@ The new `args` and `resultSelection` use Connectors-style JSONSelection, replaci
 
 Federation and Schema Stitching are complementary technologies. Federation defines a standardized contract for distributed GraphQL schemas, while Schema Stitching is a runtime engine capable of executing federated graphs through type merging, delegation, and batching.
 
-In fact, Hive Gateway uses Schema Stitching as its underlying execution engine for federated supergraphs.
+In fact, [Hive Gateway](https://the-guild.dev/graphql/hive/docs/gateway) uses [Schema Stitching](https://the-guild.dev/graphql/stitching) as its underlying execution engine for federated supergraphs.
 
 ```mermaid
 flowchart LR
@@ -408,7 +438,7 @@ This makes the SDL-first approach particularly useful in CI pipelines and when w
 
 What if a product update could reach subscribers without opening a subscription connection to the service that owns the product?
 
-Event-Driven Federated Subscriptions (EDFS) bring a shared event bus into the graph. Mutations, external services and webhooks can publish events, while Federation resolves the additional fields each subscriber requests.
+Event-Driven Federated Subscriptions (EDFS) bring a shared event bus into the graph, building on [Hive Gateway's subscription support](https://the-guild.dev/graphql/hive/docs/gateway/subscriptions). Mutations, external services and webhooks can publish events, while Federation resolves the additional fields each subscriber requests.
 
 The same interpolation vocabulary we use in Connectors appears on both sides of the event bus:
 
@@ -515,13 +545,15 @@ Mesh schemas can carry authorization, rate-limiting, and cache policies, with en
 Imagine protecting an expensive product lookup with a separate budget for each authenticated user and product. Instead of introducing another configuration language, we can reuse the variables we already know from Connectors:
 
 ```graphql
-product(id: ID!): Product
-  @rateLimit(
-    max: 10
-    window: "1m"
-    identifier: "{$context.user.id}:{$args.id}"
-    message: "Too many lookups for {$args.id}"
-  )
+type Query {
+  product(id: ID!): Product
+    @rateLimit(
+      max: 10
+      window: "1m"
+      identifier: "{$context.user.id}:{$args.id}"
+      message: "Too many lookups for {$args.id}"
+    )
+}
 ```
 
 Here, assuming the runtime exposes the authenticated user in `context.user`, the identifier defines the complete rate-limit bucket. Both `identifier` and `message` support shared string interpolation, including request headers, environment variables and fallback expressions.
@@ -530,7 +562,7 @@ The same `$args` that constructs an HTTP request or binds a SQL predicate can no
 
 [Rate limiting guide](https://graphql-mesh.dev/v2/guides/rate-limit) · [Identifier specification](https://specs.graphql-mesh.dev/rate-limit/v0.1#@rateLimit.identifier)
 
-Hive Gateway provides the relevant runtime plugins and observability integrations, including OpenTelemetry and Prometheus. If you're using Apollo Router, you can continue using its operational capabilities where supported.
+Hive Gateway provides the relevant runtime plugins and [observability integrations](https://the-guild.dev/graphql/hive/docs/gateway/monitoring-tracing), including OpenTelemetry and Prometheus. If you're using Apollo Router, you can continue using its operational capabilities where supported.
 
 [Authentication and authorization](https://graphql-mesh.dev/v2/guides/auth) · [Rate limiting](https://graphql-mesh.dev/v2/guides/rate-limit) · [Response caching](https://graphql-mesh.dev/v2/guides/response-caching) · [Monitoring](https://graphql-mesh.dev/v2/guides/monitoring) · [Error handling](https://graphql-mesh.dev/v2/guides/error-handling)
 
@@ -596,6 +628,28 @@ If you're using Schema Stitching, there are migration patterns for entity relati
 And if you're already using Federation, you can simply start with one API or database you want to bring into your existing graph.
 
 [Explore the migration guides](https://graphql-mesh.dev/v2/guides/migration) · [Build your first gateway](https://graphql-mesh.dev/v2/examples/first-gateway)
+
+## Frequently asked questions
+
+### Is GraphQL Mesh v2 compatible with Apollo Connectors?
+
+Yes. Mesh v2 uses the same `@connect` and `@source` directives for HTTP and REST APIs. Compatible Connector schemas run on both Apollo Router and Hive Gateway, and Mesh can generate them from an OpenAPI document.
+
+### Do I need Apollo GraphOS or Hive Console to use Mesh?
+
+No. Mesh Compose produces a supergraph locally or in CI, and you can deploy that file directly. Publishing to a schema registry is optional.
+
+### Can I use Mesh with Apollo Router?
+
+Yes. HTTP/REST Connectors run natively on Apollo Router. SQL, gRPC, and other Mesh integrations run as regular Federation subgraphs that Apollo Router can query.
+
+### Can I connect a gRPC service or a SQL database to GraphQL Federation without writing a subgraph?
+
+Yes. Describe the mapping in SDL with `@protobuf__rpc` or `@sql`, and Hive Gateway executes it in-process. If you prefer a separate service, `buildSubgraphSchema` turns the same SDL into a subgraph.
+
+### Is GraphQL Mesh open source?
+
+Yes. GraphQL Mesh and Hive Gateway are MIT licensed, and the Mesh specifications are published openly at [specs.graphql-mesh.dev](https://specs.graphql-mesh.dev).
 
 ## A new chapter for GraphQL Mesh
 
