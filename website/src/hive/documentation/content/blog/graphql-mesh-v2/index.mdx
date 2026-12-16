@@ -119,7 +119,11 @@ review(id: ID!): Review
   @connect(
     source: "reviews"
     http: { GET: "/reviews/{$args.id}" }
-    selection: "id rating comment: body"
+    selection: """
+      id
+      rating
+      comment: body
+    """
   )
 ```
 
@@ -141,21 +145,35 @@ Consider the same customer lookup across three protocols (these are abbreviated 
 
 ```graphql
 # HTTP
-@connect(http: { GET: "/customers/{$args.id}" }, selection: "id name")
+@connect(
+  http: { GET: "/customers/{$args.id}" }
+  selection: """
+    id
+    name
+  """
+)
 
 # SQL
-@sql(table: "customers", kind: ROW,
-  where: "CustomerId: $args.id", selection: """
+@sql(
+  table: "customers"
+  kind: ROW
+  where: "CustomerId: $args.id"
+  selection: """
     id: CustomerId
     name: Name
-  """)
+  """
+)
 
 # Protobuf
-@protobuf__rpc(service: "Customers", method: "GetCustomer",
-  args: "1(string): $args.id", selection: """
+@protobuf__rpc(
+  service: "Customers"
+  method: "GetCustomer"
+  args: "1(string): $args.id"
+  selection: """
     id: 1(string)
     name: 2(string)
-  """)
+  """
+)
 ```
 
 Different protocols, familiar concepts. `$args` refers to field arguments, `$this` to the parent object, and `selection` describes the result. SQL and protobuf retain their own protocol-specific mapping syntax; they do not pretend to be JSON or implement every JSONSelection expression.
@@ -239,7 +257,11 @@ Mesh supports gRPC, ConnectRPC, and Twirp, mapping GraphQL inputs and results to
   service: "Example"
   method: "GetMovies"
   args: "1(message): { 2(int64): $args.year }"
-  selection: "result: 1(repeated message) { name: 1(string) }"
+  selection: """
+    result: 1(repeated message) {
+      name: 1(string)
+    }
+  """
 )
 ```
 
@@ -291,15 +313,22 @@ Additional resolvers have been part of Mesh for years. With v2, `@resolveTo` bri
 Imagine books and authors live in different services. A single author lookup can be expressed as:
 
 ```graphql
-@resolveTo(subgraph: "authors", coordinate: "Query.authorById",
-  args: "id: $this.authorId")
+@resolveTo(
+  subgraph: "authors"
+  coordinate: "Query.authorById"
+  args: "id: $this.authorId"
+)
 ```
 
 But what if the client asks for a hundred books? If the authors service provides a batch endpoint, the mapping can instead become:
 
 ```graphql
-@resolveTo(subgraph: "authors", coordinate: "Query.authors",
-  args: "ids: $batch.authorId", valueKeyField: "id")
+@resolveTo(
+  subgraph: "authors"
+  coordinate: "Query.authors"
+  args: "ids: $batch.authorId"
+  valueKeyField: "id"
+)
 ```
 
 Referencing `$batch` tells Mesh to plan a batch hop. The result key lets Mesh match returned authors to their corresponding books even when the response order differs. Ordinary parent dependencies can be inferred from the mapping itself, so an explicit selection set is often unnecessary.
@@ -386,12 +415,16 @@ The same interpolation vocabulary we use in Connectors appears on both sides of 
 ```graphql
 type Mutation {
   updateProduct(id: ID!, name: String!): Product!
-    @pubsubPublish(pubsubTopic: "product_updated.{$args.id}")
+    @pubsubPublish(
+      pubsubTopic: "product_updated.{$args.id}"
+    )
 }
 
 type Subscription {
   productUpdated(id: ID!): Product!
-    @pubsubOperation(pubsubTopic: "product_updated.{$args.id}")
+    @pubsubOperation(
+      pubsubTopic: "product_updated.{$args.id}"
+    )
 }
 ```
 
