@@ -1,0 +1,585 @@
+---
+title: "Introducing GraphQL Mesh v2: Federate Any API"
+authors: [arda]
+tags: [graphql, graphql-mesh, graphql-federation, openapi, hive]
+date: 2026-12-16
+description:
+  GraphQL Mesh v2 turns REST, OpenAPI, SQL, gRPC, Thrift, and more into Federation-ready GraphQL
+  sources through declarative SDL, HTTP/REST Connectors, and Mesh protocol integrations, then
+  composes and serves them on Hive Gateway and Connect-compatible peers.
+---
+
+*Your APIs. Your schema. Your Federation stack.*
+
+GraphQL Mesh started with a simple idea: your APIs shouldn't have to speak GraphQL for you to benefit from GraphQL.
+
+Most organizations already have the APIs they need. Their data lives in databases, REST APIs, SOAP services, gRPC services, and systems that may have been around for decades. The challenge is not necessarily building another API. It's making those systems work together.
+
+Over the years, we have explored that problem from many different angles. Each iteration has led us to a slightly different question.
+
+What if integrating an API into a graph didn't require adopting a particular gateway, writing another service, or even generating an entire schema?
+
+Today, we're excited to introduce GraphQL Mesh v2: an open, declarative, and platform-independent Federation framework for any API.
+
+## A journey from configuration to a common language
+
+The first version of Mesh made it possible to bring very different APIs together through a configuration file. You could point Mesh at an OpenAPI document, a database, or a SOAP service and start exploring them through GraphQL.
+
+With v1, Mesh embraced Federation. Schema generation and composition became independent of execution, opening the door to schema registries, existing federated graphs, and different deployment models.
+
+But there was still an opportunity to simplify things further. Why should the configuration that generates a schema be the only way to describe an integration?
+
+GraphQL already has a language for describing APIs. What if we could use that same language to describe how those APIs work?
+
+That's the idea behind Mesh v2.
+
+```mermaid
+flowchart LR
+    A["v0: Configuration-driven integration"] --> B["v1: Federation"] --> C["v2: Declarative SDL"]
+```
+
+GraphQL SDL becomes the integration contract. It describes not only the fields your clients can query, but also how those fields connect to existing systems.
+
+In v0 and v1, Mesh already did the hard work of translating API contracts, mapping inputs and outputs, and connecting disparate systems. We are not abandoning that work. We are making it accessible through open specifications, so developers can express those same integrations themselves.
+
+Generation and automatic transformations are still available. What changes is who controls the result: a loader, a developer, an AI agent, or a combination of all three.
+
+[Explore the new architecture](https://graphql-mesh.dev/v2/architecture)
+
+## What if your music store were a single graph?
+
+Imagine you're building a music application. Your catalog lives in a SQL database, reviews come from a REST API, and recommendations are provided by a gRPC service.
+
+You want to show a track, its reviews, and a recommendation on the same screen. Why should your frontend need to understand three different APIs to do that?
+
+```mermaid
+flowchart TD
+    Client[Music application] --> Graph[Federated GraphQL API]
+    Graph --> Catalog[SQL catalog]
+    Graph --> Reviews[REST reviews]
+    Graph --> Recommendations[gRPC recommendations]
+```
+
+With Mesh, those systems can contribute to the same graph. A client can navigate from a track to its reviews and related recommendations without knowing which protocol serves each field.
+
+For example, a query could look like this:
+
+```graphql
+query {
+  track(id: "42") {
+    name
+    reviews {
+      rating
+      comment
+    }
+  }
+}
+```
+
+The interesting part is not just that SQL and REST can appear in the same query. It's that the relationship between them becomes part of the graph itself.
+
+The new documentation walks through a music store built with the Chinook database, an OpenAPI reviews service, and a gRPC recommendations service. Each integration demonstrates a different way of building a subgraph.
+
+[Build the Music Store example](https://graphql-mesh.dev/v2/examples/music-store)
+
+## Three ways to build the API you want
+
+Sometimes you have an existing API and want to get started quickly. Sometimes you already know exactly what your GraphQL API should look like. And sometimes you want a little of both.
+
+Mesh v2 makes all three approaches first-class citizens.
+
+- **Generate.** Point Mesh at an existing API description or database and get a Federation-ready subgraph.
+- **Hand-write.** Design only the fields you want and describe their integrations directly in SDL.
+- **Generate, then edit.** Start with a generated schema, remove what you don't need, improve its design, and make it your own.
+
+```mermaid
+flowchart TD
+    A[Generate from an existing API] --> D[Mesh subgraph SDL]
+    B[Hand-write SDL] --> D
+    C[Generate, then edit] --> D
+    D --> E[Federation composition]
+```
+
+Imagine an OpenAPI specification with hundreds of endpoints. Your application might only need customer profiles and order history. You shouldn't have to expose an entire upstream API just to use those two features.
+
+With v2, you can choose the approach that makes sense for each integration. All three produce the same kind of artifact: GraphQL SDL that you can inspect, review, and version alongside your application.
+
+[Generate](https://graphql-mesh.dev/v2/paths/generate) · [Hand-write](https://graphql-mesh.dev/v2/paths/hand-write) · [Generate, then edit](https://graphql-mesh.dev/v2/paths/generate-then-edit)
+
+## Embracing HTTP/REST Connectors
+
+HTTP integrations have always been a major part of Mesh. HTTP/REST Connectors (`@connect` / `@source`) give the GraphQL ecosystem a shared way to describe HTTP operations in SDL.
+
+Rather than maintaining a separate dialect for the same problem, Mesh v2 embraces that shared contract.
+
+Here's a small example of a field backed by a REST endpoint:
+
+```graphql
+review(id: ID!): Review
+  @connect(
+    source: "reviews"
+    http: { GET: "/reviews/{$args.id}" }
+    selection: "id rating comment: body"
+  )
+```
+
+The upstream API calls the field `body`. Your GraphQL API calls it `comment`. The mapping lives right alongside the field, without a separate custom resolver.
+
+Mesh can generate Connectors from existing API descriptions, transform them, or work with Connectors you write yourself. Compatible Connector schemas can execute directly on Apollo Router and Hive Gateway.
+
+Already using Apollo Router? You can use Mesh to build your Connector subgraphs without replacing your gateway.
+
+[Explore HTTP/REST Connectors](https://graphql-mesh.dev/v2/protocols/http-rest) · [Try community Connector schemas](https://graphql-mesh.dev/v2/examples/community-connectors)
+
+## From Connectors to a shared integration vocabulary
+
+For us, adopting Connectors was not just about compatibility with another gateway. It was an opportunity to rethink how we describe integrations throughout Mesh.
+
+We took the familiar Connectors request/response mapping model as a design reference for our other integration contracts, extending the idea where different protocols require different semantics. The idea is surprisingly simple: describe what goes into an upstream operation and what comes back. Use familiar variables to connect those mappings to the GraphQL execution context.
+
+Consider the same customer lookup across three protocols (these are abbreviated SDL excerpts):
+
+```graphql
+# HTTP
+@connect(http: { GET: "/customers/{$args.id}" }, selection: "id name")
+
+# SQL
+@sql(table: "customers", kind: ROW,
+  where: "CustomerId: $args.id", selection: """
+    id: CustomerId
+    name: Name
+  """)
+
+# Protobuf
+@protobuf__rpc(service: "Customers", method: "GetCustomer",
+  args: "1(string): $args.id", selection: """
+    id: 1(string)
+    name: 2(string)
+  """)
+```
+
+Different protocols, familiar concepts. `$args` refers to field arguments, `$this` to the parent object, and `selection` describes the result. SQL and protobuf retain their own protocol-specific mapping syntax; they do not pretend to be JSON or implement every JSONSelection expression.
+
+```mermaid
+flowchart LR
+    A[GraphQL arguments and parent fields] --> B[Request mapping]
+    B --> C[HTTP / SQL / RPC]
+    C --> D[Response selection]
+    D --> E[GraphQL result]
+```
+
+This shared vocabulary also extends beyond protocol execution. Connectors JSONSelection is reused directly in `@resolveTo`, while the shared variable and interpolation model reaches event-driven subscriptions and operational policies:
+
+| Where | Familiar mapping concepts |
+| --- | --- |
+| HTTP Connectors | Request templates and response `selection` |
+| SQL | `where`, `args` and column `selection` |
+| Protobuf / Thrift | Wire-specific `args` and `selection` |
+| GraphQL delegation | JSONSelection `args`, `resultSelection` and `$batch` |
+| EDFS | Dynamic publish and subscribe topics |
+| Rate limiting | Dynamic `identifier` and `message` |
+
+The goal is not to force every protocol into an identical syntax. It is to make the concepts transferable: once you understand how a GraphQL argument or parent field feeds a mapping, you can apply that knowledge throughout Mesh.
+
+[Explore selection mapping](https://graphql-mesh.dev/v2/guides/selection-mapping) · [Variables and methods](https://graphql-mesh.dev/v2/guides/interpolation)
+
+## Beyond REST: bring your existing systems into the graph
+
+HTTP Connectors solve an important problem. But the world of APIs is much bigger than HTTP and JSON.
+
+Mesh brings the same declarative authoring experience to different protocol families, with native integrations where appropriate.
+
+### Your database can be a federated subgraph
+
+Not every data source comes with an API. And not every database needs another service sitting in front of it.
+
+Mesh brings relational, document, and graph databases into your federated graph: PostgreSQL, MySQL, MariaDB, SQLite, MongoDB, and Neo4j. Generate a subgraph, customize the generated SDL, or describe the integration yourself.
+
+```mermaid
+flowchart LR
+    SQL[PostgreSQL / MySQL / MariaDB / SQLite] --> Mesh[GraphQL Mesh]
+    Mongo[MongoDB] --> Mesh
+    Neo[Neo4j] --> Mesh
+    Mesh --> Graph[Federation-ready subgraphs]
+```
+
+For relational databases, the familiar request and response mapping concepts extend naturally to SQL:
+
+```graphql
+type Query {
+  album(id: ID!): Album
+    @sql(
+      table: "albums"
+      kind: ROW
+      where: "AlbumId: $args.id"
+      selection: """
+        id: AlbumId
+        title: Title
+      """
+    )
+}
+```
+
+Notice the familiar `$args` and `selection`. Foreign-key navigation, many-to-many relationships, filtering, cursor pagination, counts, and mutations make SQL integrations much more than simple table exposure.
+
+MongoDB brings document queries, aggregation, batch lookups, mutations, and Mongoose model support. Neo4j reuses its native GraphQL directives to expose graph relationships rather than introducing another mapping language.
+
+Imagine combining customer records from PostgreSQL, product documents from MongoDB, relationships from Neo4j, and order history from an existing REST API through a single GraphQL query. Each source can contribute to the same entities without having to change its underlying data model.
+
+[Explore SQL](https://graphql-mesh.dev/v2/protocols/sql) · [MongoDB](https://graphql-mesh.dev/v2/protocols/mongo) · [Neo4j](https://graphql-mesh.dev/v2/protocols/neo4j)
+
+### Your RPC services can keep their contracts
+
+Suppose your recommendation engine already uses Protobuf. There is no reason to change its contract just because your frontend wants GraphQL.
+
+Mesh supports gRPC, ConnectRPC, and Twirp, mapping GraphQL inputs and results to Protobuf messages through SDL. The same request/response model is visible even when the underlying protocol uses numbered wire fields:
+
+```graphql
+@protobuf__rpc(
+  service: "Example"
+  method: "GetMovies"
+  args: "1(message): { 2(int64): $args.year }"
+  selection: "result: 1(repeated message) { name: 1(string) }"
+)
+```
+
+Nested messages, enums, timestamps, and server-streaming RPCs (represented as GraphQL collections) can all be integrated while keeping the public GraphQL field names independent of the wire contract.
+
+Apache Thrift follows a similar `args` and `selection` model, supporting native binary RPC and compatible TJSON-over-HTTP Connectors. Declared Thrift exceptions can be represented as GraphQL unions.
+
+[Explore Protobuf](https://graphql-mesh.dev/v2/protocols/protobuf) · [Thrift](https://graphql-mesh.dev/v2/protocols/thrift) · [Try the gRPC recommendations example](https://graphql-mesh.dev/v2/examples/music-store/recommendations-grpc)
+
+### What about SOAP, OData, and existing GraphQL APIs?
+
+Not every organization has the luxury of starting with a modern JSON API.
+
+Mesh supports SOAP and WSDL through its Connector-based authoring model and XML handling. OData navigation properties and polymorphic results can become GraphQL relationships and types. Existing GraphQL APIs can join the graph alongside all of these integrations.
+
+The Microsoft Graph and FHIR examples are particularly interesting if you want to see how Mesh handles richer API models and relationships that go beyond simple endpoint mappings.
+
+[HTTP/REST and SOAP](https://graphql-mesh.dev/v2/protocols/http-rest) · [Microsoft Graph](https://graphql-mesh.dev/v2/examples/microsoft-graph) · [FHIR](https://graphql-mesh.dev/v2/examples/fhir) · [GraphQL HTTP](https://graphql-mesh.dev/v2/protocols/graphql)
+
+## The real value is in the relationships
+
+Generating GraphQL fields from an existing API is useful. Connecting those fields to the rest of your graph is where things get really interesting.
+
+Consider an order service that returns a `customerId`. Your client probably doesn't want to fetch that ID, make another request, and manually combine the results. It wants to ask for the customer.
+
+```graphql
+query {
+  order(id: "123") {
+    customer {
+      name
+      email
+    }
+  }
+}
+```
+
+The customer might come from a completely different API or database. Federation entities let us express that relationship without requiring the underlying services to communicate with each other directly.
+
+Mesh supports entity lookups, batch resolution, Type Merging, and declarative field delegation through `@resolveTo`. You can even introduce relationships through a separate join-only subgraph when you don't own the underlying APIs.
+
+The FHIR example demonstrates this with healthcare resource references: an identifier can become a navigable relationship in the graph.
+
+[Connect entities across subgraphs](https://graphql-mesh.dev/v2/guides/entities-across-subgraphs) · [Extend existing schemas](https://graphql-mesh.dev/v2/guides/schema-extensions) · [Explore the FHIR example](https://graphql-mesh.dev/v2/examples/fhir)
+
+## From custom delegation to a few lines of SDL
+
+Additional resolvers have been part of Mesh for years. With v2, `@resolveTo` brings that experience closer to Connectors: a target subgraph, a GraphQL coordinate, a request mapping and, optionally, a response selection.
+
+Imagine books and authors live in different services. A single author lookup can be expressed as:
+
+```graphql
+@resolveTo(subgraph: "authors", coordinate: "Query.authorById",
+  args: "id: $this.authorId")
+```
+
+But what if the client asks for a hundred books? If the authors service provides a batch endpoint, the mapping can instead become:
+
+```graphql
+@resolveTo(subgraph: "authors", coordinate: "Query.authors",
+  args: "ids: $batch.authorId", valueKeyField: "id")
+```
+
+Referencing `$batch` tells Mesh to plan a batch hop. The result key lets Mesh match returned authors to their corresponding books even when the response order differs. Ordinary parent dependencies can be inferred from the mapping itself, so an explicit selection set is often unnecessary.
+
+The new `args` and `resultSelection` use Connectors-style JSONSelection, replacing much of the older configuration ceremony. If an upstream operation returns a wrapper, `resultSelection: "items { id name }"` can describe the part we want to expose. This is not just shorter syntax: the mapping expresses execution intent.
+
+[Explore @resolveTo and batch delegation](https://graphql-mesh.dev/v2/directives#resolveTo) · [Schema extensions](https://graphql-mesh.dev/v2/guides/schema-extensions)
+
+## Federation and Schema Stitching: better together
+
+Federation and Schema Stitching are complementary technologies. Federation defines a standardized contract for distributed GraphQL schemas, while Schema Stitching is a runtime engine capable of executing federated graphs through type merging, delegation, and batching.
+
+In fact, Hive Gateway uses Schema Stitching as its underlying execution engine for federated supergraphs.
+
+```mermaid
+flowchart LR
+    A[Federation supergraph] --> B[Hive Gateway]
+    B --> C[Schema Stitching runtime]
+    C --> D[Subgraphs]
+```
+
+This foundation also enables Mesh to support advanced integration patterns such as `@resolveTo` and batched delegation.
+
+Mesh has never been intended as an alternative to Federation, Connectors, or Schema Stitching. We bring their strengths together to build a more capable and interoperable GraphQL ecosystem.
+
+[Schema Stitching in Mesh](https://graphql-mesh.dev/v2/concepts/stitching)
+
+### Embracing the draft GraphQL Federation specification
+
+We are also following the ongoing standardization of GraphQL Federation. Thanks to the flexibility of the Schema Stitching runtime, Mesh already supports entity resolution through `@lookup` from the [draft GraphQL Federation specification](https://graphql.github.io/graphql-federation-spec/draft/).
+
+```graphql
+type Query {
+  authorById(id: ID!): Author @lookup
+}
+```
+
+An existing GraphQL field can become an entity lookup entry point without a dedicated reference resolver. Mesh also supports `@is` for mapping lookup arguments to entity fields, while its Type Merging `@merge` complements this approach for list-based entry points.
+
+We are excited to see these ideas evolve into shared standards that can benefit the entire GraphQL ecosystem.
+
+[Explore the draft specification](https://graphql.github.io/graphql-federation-spec/draft/) · [Try entity lookups in Mesh](https://graphql-mesh.dev/v2/directives#lookup)
+
+## Change your graph, not your upstream APIs
+
+The shape of an upstream API is rarely the shape of the GraphQL API you want to expose.
+
+Perhaps a protobuf service accepts a field called `year`, but you want your GraphQL API to call it `releaseYear`. Or perhaps you want to remove administrative endpoints from an OpenAPI-generated schema.
+
+Mesh has supported schema transformations for years. With SDL-first integrations, those transformations also need to understand the mappings behind the fields.
+
+```mermaid
+flowchart LR
+    A["GraphQL argument: year"] --> B["Rename transform"] --> C["GraphQL argument: releaseYear"]
+    C --> D["Updated request mapping"] --> E["Unchanged protobuf contract"]
+```
+
+Supported integration-aware transforms update the corresponding mapping references when you rename fields or arguments. Your GraphQL contract can change without breaking the connection to the upstream API.
+
+You can also filter fields, apply naming conventions, introduce Federation metadata, or simply edit the SDL yourself. Automatic transforms are tools, not obligations. Developers and agents can take ownership of the generated schema and make targeted changes without having to express every design decision through a transform configuration.
+
+[Explore schema transformations](https://graphql-mesh.dev/v2/transforms) · [Automatic transforms](https://graphql-mesh.dev/v2/transforms/automatic)
+
+## Less boilerplate, earlier feedback
+
+Existing APIs often already express useful semantics. Think of operations like `customerById` and `customersByIds`.
+
+Under the appropriate conditions, Mesh Compose recognizes these conventions and derives entity lookup or batch resolution metadata. You can override or disable this behavior when you want explicit control.
+
+Composition also validates integration directives, specification imports, transport configuration, and protocol mappings. A malformed mapping should be caught while reviewing a schema change, not discovered by a customer in production.
+
+This makes the SDL-first approach particularly useful in CI pipelines and when working with generated or AI-authored schemas.
+
+[Explore composition and validation](https://graphql-mesh.dev/v2/compose) · [Browse the directive reference](https://graphql-mesh.dev/v2/directives)
+
+## Not everything starts with a request: EDFS
+
+What if a product update could reach subscribers without opening a subscription connection to the service that owns the product?
+
+Event-Driven Federated Subscriptions (EDFS) bring a shared event bus into the graph. Mutations, external services and webhooks can publish events, while Federation resolves the additional fields each subscriber requests.
+
+The same interpolation vocabulary we use in Connectors appears on both sides of the event bus:
+
+```graphql
+type Mutation {
+  updateProduct(id: ID!, name: String!): Product!
+    @pubsubPublish(pubsubTopic: "product_updated.{$args.id}")
+}
+
+type Subscription {
+  productUpdated(id: ID!): Product!
+    @pubsubOperation(pubsubTopic: "product_updated.{$args.id}")
+}
+```
+
+Notice how `$args.id` now selects an event stream rather than an HTTP endpoint. Topic templates can also use `$context` to distinguish tenant-specific streams.
+
+On Hive Gateway, publishing a keyed entity can send just its key, even when the mutation client did not request it. On the receiving side, `filterBy` controls which events pass through, and `result` selects the relevant part of an incoming payload. Federation then hydrates the fields requested by the subscriber. These controls complement the shared interpolation syntax; the event filter itself is a JavaScript expression, not JSONSelection.
+
+```mermaid
+flowchart LR
+    A[Mutation or external publisher] --> B[PubSub topic]
+    B --> C[Filter and extract payload]
+    C --> D[Federation entity hydration]
+    E[Other subgraphs] --> D
+    D --> F[Subscriber]
+```
+
+Try it with Redis, NATS, NATS JetStream or an in-memory engine. EDFS is supported by Hive Gateway and Mesh-built subgraphs, with runtime-specific publishing behavior.
+
+[Explore EDFS](https://graphql-mesh.dev/v2/guides/subscriptions/edfs) · [PubSub specification](https://specs.graphql-mesh.dev/pubsub/v0.1) · [Webhooks](https://graphql-mesh.dev/v2/guides/subscriptions/webhooks)
+
+## Mesh should fit into your architecture
+
+One of our main goals with v2 is to make API integration independent of the rest of your Federation infrastructure.
+
+You might already use Apollo GraphOS, Hive Console, Apollo Router, Hive Gateway, or your own composition pipeline. Choosing Mesh shouldn't mean replacing those components.
+
+Mesh can generate individual subgraphs for your existing composition workflow, or compose them into a supergraph itself. Registry publishing is optional, and the appropriate composition workflow depends on the directives involved.
+
+Neither Apollo GraphOS nor Hive Console is a prerequisite. A registry can store and distribute the graph, but it is not the owner of your integration contract. Keep SDL in Git, compose in CI, publish to your preferred registry if needed, or deploy a supergraph file directly. For Hive Console, Connector schemas can use Mesh's external composition workflow where native support is unavailable.
+
+[Publish to Apollo GraphOS](https://graphql-mesh.dev/v2/registry/apollo-graphos) · [Publish to Hive Console](https://graphql-mesh.dev/v2/registry/hive-console)
+
+There are also two useful ways to execute integrations.
+
+With Hive Gateway, supported Mesh transports and Connectors can run directly inside the gateway process. This is useful when you want to integrate several APIs without deploying an additional service for each one.
+
+With Apollo Router, compatible HTTP/REST Connectors can run natively. SQL, gRPC, and other Mesh-specific integrations can be exposed as independently served Federation subgraphs.
+
+```mermaid
+flowchart TD
+    subgraph InProcess[In-process execution]
+        H[Hive Gateway] --> R1[REST]
+        H --> S1[SQL]
+        H --> G1[gRPC]
+    end
+    subgraph Hybrid[Hybrid execution]
+        A[Apollo Router] --> R2[REST Connectors]
+        A --> M1[Mesh SQL subgraph] --> S2[SQL]
+        A --> M2[Mesh gRPC subgraph] --> G2[gRPC]
+    end
+```
+
+The client-facing graph can remain the same. You choose where the integrations execute.
+
+[Hive Gateway](https://graphql-mesh.dev/v2/serve/hive-gateway) · [Apollo Router](https://graphql-mesh.dev/v2/serve/apollo-router) · [Schema registries](https://graphql-mesh.dev/v2/registry) · [Composition](https://graphql-mesh.dev/v2/compose)
+
+## Build a Mesh subgraph with your favorite GraphQL server
+
+What if you want a conventional GraphQL service, but don't want to write repetitive integration resolvers?
+
+With `@graphql-mesh/subgraph`, you can turn Mesh SDL into an executable GraphQL schema using `buildSubgraphSchema` and serve it with GraphQL Yoga or another compatible GraphQL server.
+
+You can mix declarative database or RPC integrations with your own TypeScript resolvers. Keep custom business logic where it belongs, and let Mesh handle the repetitive integration work.
+
+For example, a team could own a database-backed catalog subgraph, deploy it independently, and contribute it to an existing federated graph. The gateway doesn't need access to the database itself.
+
+```mermaid
+flowchart LR
+    G[Federation gateway] --> S[Yoga with Mesh buildSubgraphSchema]
+    S --> D[Database]
+    S --> R[Custom resolvers]
+```
+
+Mesh Compose also lets you separate the upstream API location from the Federation routing URL, making these deployment boundaries explicit.
+
+[Serve a Mesh subgraph](https://graphql-mesh.dev/v2/serve-subgraph) · [Try buildSubgraphSchema with Yoga](https://graphql-mesh.dev/v2/guides/build-subgraph-schema)
+
+## From a working integration to a production graph
+
+Connecting APIs is only part of running a graph in production.
+
+You might want to restrict access to customer data, protect an expensive database operation with a field-level rate limit, cache relatively stable catalog responses, or trace a request across several upstream services.
+
+Mesh schemas can carry authorization, rate-limiting, and cache policies, with enforcement handled by the corresponding configured runtime. Connector error mappings can also turn upstream error responses into useful GraphQL errors.
+
+### The same vocabulary, even for rate limiting
+
+Imagine protecting an expensive product lookup with a separate budget for each authenticated user and product. Instead of introducing another configuration language, we can reuse the variables we already know from Connectors:
+
+```graphql
+product(id: ID!): Product
+  @rateLimit(
+    max: 10
+    window: "1m"
+    identifier: "{$context.user.id}:{$args.id}"
+    message: "Too many lookups for {$args.id}"
+  )
+```
+
+Here, assuming the runtime exposes the authenticated user in `context.user`, the identifier defines the complete rate-limit bucket. Both `identifier` and `message` support shared string interpolation, including request headers, environment variables and fallback expressions.
+
+The same `$args` that constructs an HTTP request or binds a SQL predicate can now help protect an operation. And the same `$context` that identifies a tenant's event stream can help define its rate-limit budget. These policies are enforced by a compatible configured runtime, such as Hive Gateway with rate limiting enabled.
+
+[Rate limiting guide](https://graphql-mesh.dev/v2/guides/rate-limit) · [Identifier specification](https://specs.graphql-mesh.dev/rate-limit/v0.1#@rateLimit.identifier)
+
+Hive Gateway provides the relevant runtime plugins and observability integrations, including OpenTelemetry and Prometheus. If you're using Apollo Router, you can continue using its operational capabilities where supported.
+
+[Authentication and authorization](https://graphql-mesh.dev/v2/guides/auth) · [Rate limiting](https://graphql-mesh.dev/v2/guides/rate-limit) · [Response caching](https://graphql-mesh.dev/v2/guides/response-caching) · [Monitoring](https://graphql-mesh.dev/v2/guides/monitoring) · [Error handling](https://graphql-mesh.dev/v2/guides/error-handling)
+
+## Designed for humans and AI agents
+
+One of the most exciting consequences of moving towards open specifications and declarative SDL is how naturally GraphQL Mesh fits into AI-assisted development workflows.
+
+Imagine giving your favorite coding agent an OpenAPI document, a database schema, or a Protobuf definition and asking:
+
+> Build a federated subgraph exposing customer profiles and their order history. Only expose the fields we actually need.
+
+Instead of generating and maintaining custom resolver code, the agent can describe the integration directly in GraphQL SDL, validate it through composition, and iterate on it.
+
+```mermaid
+flowchart LR
+    A[API specifications] --> C[Developer or AI agent]
+    B[Integration requirements] --> C
+    D[Open Mesh specifications] --> C
+    C --> E[Declarative GraphQL SDL]
+    E --> F[Composition and validation]
+    F -->|Feedback| C
+    F -->|Valid| G[Federation-ready graph]
+```
+
+The output is ordinary `.graphql` SDL that you can inspect, review, test, and commit to your repository. An agent can also start with loader-generated SDL and refine it rather than authoring everything from scratch.
+
+To make this experience even better, we provide dedicated agent skills, machine-readable documentation, and ready-to-use prompts. These cover directive-first authoring, migration, composition, registry publishing, and deployment.
+
+We didn't build a separate integration language for AI. We made our integration language accessible to everyone, including AI agents. The same properties that make SDL useful to agents make it useful to developers: explicit mappings, open contracts, and predictable validation.
+
+Generate automatically, write it yourself, let an agent help you, or combine all three approaches. The choice is yours.
+
+Want to try it with your own API? Give your coding agent the [directive-first skill](https://graphql-mesh.dev/skills/mesh-v2-directive-first/SKILL.md) and your API specification, or follow our [agent workflow](https://graphql-mesh.dev/v2/ai/agent-flow).
+
+[Explore AI-assisted authoring](https://graphql-mesh.dev/v2/ai/ai-assisted-authoring) · [Agent skills](https://graphql-mesh.dev/v2/ai/agent-skills) · [Machine-readable documentation](https://graphql-mesh.dev/llms.txt)
+
+## Open specifications, not another black box
+
+If SDL is the integration contract, that contract should be documented independently of its implementation.
+
+Mesh specifications now have their own home at [specs.graphql-mesh.dev](https://specs.graphql-mesh.dev). Directive families are imported through versioned specification URLs using GraphQL's `@link` mechanism.
+
+Where an existing specification solves the problem, Mesh can reuse it, as with HTTP/REST Connectors. Where additional capabilities are needed, such as SQL, protobuf, or PubSub mappings, Mesh defines those contracts separately.
+
+The goal is to make integrations understandable without reverse-engineering a loader or runtime. These specifications are open to contributions from everyone. If you maintain another gateway, GraphQL server, integration framework or developer tool, you are welcome to implement these contracts too. We would love to discuss interoperability, missing capabilities and implementation feedback with you.
+
+A specification should be useful beyond the project that first implements it.
+
+Under the hood, loaders, composition, transports, and execution remain separate responsibilities. The v2 foundation also includes updated Node.js and GraphQL.js support, improved resource lifecycle management, and more consistent validation and CLI workflows.
+
+[Explore the specifications](https://specs.graphql-mesh.dev) · [Architecture](https://graphql-mesh.dev/v2/architecture) · [Compose changelog](https://github.com/ardatan/graphql-mesh/blob/master/packages/compose-cli/CHANGELOG.md)
+
+## Already using Mesh or Federation?
+
+You don't have to start from scratch.
+
+If you're coming from Mesh v0, the migration guide walks through the transition from the original configuration-driven gateway to Mesh Compose and Federation.
+
+If you're already using v1, generation-based workflows remain available. You can inspect the new SDL and gradually adopt directive-first authoring where it makes sense.
+
+If you're using Schema Stitching, there are migration patterns for entity relationships, Type Merging, and field delegation.
+
+And if you're already using Federation, you can simply start with one API or database you want to bring into your existing graph.
+
+[Explore the migration guides](https://graphql-mesh.dev/v2/guides/migration) · [Build your first gateway](https://graphql-mesh.dev/v2/examples/first-gateway)
+
+## A new chapter for GraphQL Mesh
+
+GraphQL Mesh has grown through years of real integration challenges, contributions and conversations across the GraphQL ecosystem. Those experiences have shaped our vision: developers should be able to control the APIs they expose without rewriting existing systems or adopting a particular infrastructure stack.
+
+With its own home at [graphql-mesh.dev](https://graphql-mesh.dev), open specifications and a renewed focus on interoperability, Mesh v2 is our next step towards that vision.
+
+Are you integrating a particularly challenging API, building a Federation platform, or working on a tool that could benefit from these specifications? Get in touch. We would love to hear about your use cases, exchange ideas, help you explore an integration, and find opportunities to work together.
+
+Whether you want to contribute to the specifications, implement them in another tool, or simply share what you have learned using Mesh, the conversation is open.
+
+Thank you to everyone who has contributed, reported issues, shared their experiences, and helped shape Mesh over the years.
+
+There is still a lot to build.
+
+**Ready to try it?** Pick an API you already have and bring it into your graph.
+
+[Get started](https://graphql-mesh.dev/v2) · [Explore the examples](https://graphql-mesh.dev/v2/examples) · [Read the specifications](https://specs.graphql-mesh.dev) · [GitHub](https://github.com/ardatan/graphql-mesh)
+
+**GraphQL Mesh v2. Federate any API.**
