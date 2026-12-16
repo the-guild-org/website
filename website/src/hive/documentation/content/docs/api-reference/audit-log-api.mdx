@@ -1,7 +1,6 @@
 ---
 title: Audit Log API
-description:
-  HTTP API for ingesting an organization's audit log into a SIEM or any other system.
+description: HTTP API for ingesting an organization's audit log into a SIEM or any other system.
 ---
 
 The audit log API returns an organization's [audit log](/docs/schema-registry/management/audit-logs)
@@ -31,11 +30,11 @@ Project and personal access tokens can't be granted `auditLog:describe` and are 
 
 ## Query Parameters
 
-| Parameter    | Description                                                                                                                                                                                          |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Parameter    | Description                                                                                                                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cursor`     | The `nextCursor` of a previous response. Reading continues right after the last event of that response. Takes precedence over `since`.                                                              |
-| `since`      | ISO 8601 date-time (e.g. `2026-01-01T00:00:00Z`) to start reading from, inclusive. Use it for the first request of a new integration when you don't need the full year of history.                    |
-| `limit`      | Maximum number of events per page, between `1` and `1000`. Defaults to `100`.                                                                                                                         |
+| `since`      | ISO 8601 date-time (e.g. `2026-01-01T00:00:00Z`) to start reading from, inclusive. Use it for the first request of a new integration when you don't need the full year of history.                  |
+| `limit`      | Maximum number of events per page, between `1` and `1000`. Defaults to `100`.                                                                                                                       |
 | `eventTypes` | Comma-separated list of [event types](#event-types) to return, e.g. `USER_SIGNED_IN,USER_SIGN_IN_FAILED`. Returns all event types when omitted. Keep the same filter for every request of a cursor. |
 
 ## Response
@@ -70,28 +69,28 @@ A successful request returns status `200` with a page of events:
 }
 ```
 
-| Field           | Description                                                                                                                                       |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Field           | Description                                                                                                                                     |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `events`        | Events after the requested position, oldest first, ordered by timestamp, then id.                                                               |
 | `nextCursor`    | Opaque cursor to pass as `cursor` on the next request. Present on every page, including empty ones, so you can always store it.                 |
-| `hasMore`       | Whether more events are available right now. When `false`, poll again later with `nextCursor`.                                                   |
+| `hasMore`       | Whether more events are available right now. When `false`, poll again later with `nextCursor`.                                                  |
 | `cursorExpired` | `true` when the requested cursor was older than the retention period. Events right after the cursor may have been deleted and are then missing. |
 
 ### Event Fields
 
-| Field                       | Description                                                                                                                                                           |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `version`                   | Envelope version, currently `1`. Backwards-incompatible changes to the event shape introduce a new version.                                                           |
-| `id`                        | Stable, unique id of the event. Use it to deduplicate.                                                                                                                |
-| `timestamp`                 | When the event happened, ISO 8601 in UTC with second precision.                                                                                                       |
-| `eventType`                 | The [event type](#event-types).                                                                                                                                       |
-| `organization.id`           | The organization the event belongs to.                                                                                                                                |
-| `actor.type`                | `user` or `organizationAccessToken` when the event was caused by one; `system` when there was no authenticated actor (a background job, or a failed sign in attempt). |
-| `actor.user`                | `id` and `email` of the user that caused the event; `null` unless `actor.type` is `user`.                                                                             |
-| `actor.accessToken`         | `id` and `firstCharacters` of the organization access token that caused the event; `null` unless `actor.type` is `organizationAccessToken`.                         |
-| `actor.ipAddress`           | IP address of the client that caused the event, or `null` when unknown.                                                                                               |
-| `actor.userAgent`           | User agent of the client that caused the event, or `null` when unknown.                                                                                               |
-| `metadata`                  | Event-type specific details, such as the affected project, target or role.                                                                                            |
+| Field               | Description                                                                                                                                                                                                                      |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`           | Envelope version, currently `1`. Backwards-incompatible changes to the event shape introduce a new version.                                                                                                                      |
+| `id`                | Stable, unique id of the event. Use it to deduplicate.                                                                                                                                                                           |
+| `timestamp`         | When the event happened, ISO 8601 in UTC with second precision.                                                                                                                                                                  |
+| `eventType`         | The [event type](#event-types).                                                                                                                                                                                                  |
+| `organization.id`   | The organization the event belongs to.                                                                                                                                                                                           |
+| `actor.type`        | `user` or `organizationAccessToken` when the event was caused by one; `system` when there was no authenticated actor (a background job, a failed sign in attempt, or a [legacy registry access token](#schema-registry-events)). |
+| `actor.user`        | `id` and `email` of the user that caused the event; `null` unless `actor.type` is `user`.                                                                                                                                        |
+| `actor.accessToken` | `id` and `firstCharacters` of the organization access token that caused the event; `null` unless `actor.type` is `organizationAccessToken`.                                                                                      |
+| `actor.ipAddress`   | IP address of the client that caused the event, or `null` when unknown.                                                                                                                                                          |
+| `actor.userAgent`   | User agent of the client that caused the event, or `null` when unknown.                                                                                                                                                          |
+| `metadata`          | Event-type specific details, such as the affected project, target or role.                                                                                                                                                       |
 
 New fields may be added to the event over time without changing `version`, so make sure your parser
 ignores fields it doesn't know.
@@ -118,9 +117,9 @@ Every response contains a `nextCursor`. Pass it as `cursor` to get the next page
 GET https://api.graphql-hive.com/audit-log/v1/events?cursor=eyJ2IjoxLCJ0aW1lc3RhbXAiOjE3OTM2MTM2MDAsImlkIjoiOWY1ZTNhMWMtNGQ2Yi00YjllLThmMGEtMmM3ZDFlNmI1YTQzIn0&limit=1000
 ```
 
-While `hasMore` is `true`, request the next page right away. Once `hasMore` is `false`, you've caught
-up: store the `nextCursor` and poll again later (e.g. every minute) with it. The cursor is returned
-on every page, including empty ones, so you can always persist the latest one.
+While `hasMore` is `true`, request the next page right away. Once `hasMore` is `false`, you've
+caught up: store the `nextCursor` and poll again later (e.g. every minute) with it. The cursor is
+returned on every page, including empty ones, so you can always persist the latest one.
 
 When `hasMore` is `true`, the response also carries a `Link` header with the URL of the next page,
 for clients that follow links instead of reading the cursor from the body:
@@ -158,8 +157,8 @@ Every non-`2xx` response has the same body:
 | `400`  | `INVALID_PARAMETER` | A query parameter is invalid (e.g. `limit` out of range, unknown event type). Fix the request. |
 | `400`  | `INVALID_CURSOR`    | The cursor isn't one returned by the API. Use the `nextCursor` of a previous response.         |
 | `401`  | `UNAUTHENTICATED`   | The token is missing or invalid, or isn't an organization access token.                        |
-| `403`  | `FORBIDDEN`         | The token lacks the `auditLog:describe` permission.                                           |
-| `429`  | `RATE_LIMITED`      | Too many requests. Wait for the number of seconds in the `Retry-After` header and retry.      |
+| `403`  | `FORBIDDEN`         | The token lacks the `auditLog:describe` permission.                                            |
+| `429`  | `RATE_LIMITED`      | Too many requests. Wait for the number of seconds in the `Retry-After` header and retry.       |
 | `500`  | `INTERNAL_ERROR`    | Something went wrong on our side. Retry the request with the same cursor.                      |
 
 ## Rate Limits
@@ -190,5 +189,59 @@ GET https://api.graphql-hive.com/audit-log/v1/events?eventTypes=USER_SIGNED_IN,U
 | Projects          | `PROJECT_CREATED`, `PROJECT_SLUG_UPDATED`, `PROJECT_POLICY_UPDATED`, `PROJECT_DELETED`                                                                                                                                                                      |
 | Targets           | `TARGET_CREATED`, `TARGET_SLUG_UPDATED`, `TARGET_GRAPHQL_ENDPOINT_URL_UPDATED`, `TARGET_SCHEMA_COMPOSITION_UPDATED`, `TARGET_CDN_ACCESS_TOKEN_CREATED`, `TARGET_CDN_ACCESS_TOKEN_DELETED`, `TARGET_TOKEN_CREATED`, `TARGET_TOKEN_DELETED`, `TARGET_DELETED` |
 | Laboratory        | `COLLECTION_CREATED`, `COLLECTION_UPDATED`, `COLLECTION_DELETED`, `OPERATION_IN_DOCUMENT_COLLECTION_CREATED`, `OPERATION_IN_DOCUMENT_COLLECTION_UPDATED`, `OPERATION_IN_DOCUMENT_COLLECTION_DELETED`, `PREFLIGHT_SCRIPT_CHANGED`                            |
+| Schema registry   | `SCHEMA_PUBLISHED`, `SCHEMA_DELETED`, `SCHEMA_VERSION_PROMOTED`, `SCHEMA_CHECK_APPROVED`                                                                                                                                                                    |
 | Saved filters     | `SAVED_FILTER_CREATED`, `SAVED_FILTER_UPDATED`, `SAVED_FILTER_DELETED`                                                                                                                                                                                      |
 | Billing & support | `SUBSCRIPTION_CREATED`, `SUBSCRIPTION_UPDATED`, `SUBSCRIPTION_CANCELED`, `SUPPORT_TICKET_CREATED`, `SUPPORT_TICKET_UPDATED`                                                                                                                                 |
+
+### Schema Registry Events
+
+Schema registry events are recorded once the action has taken effect. A rejected schema publish or a
+dry-run schema delete records nothing.
+
+| Event type                | Recorded when                                                                      |
+| ------------------------- | ---------------------------------------------------------------------------------- |
+| `SCHEMA_PUBLISHED`        | A schema (or a subgraph/service of a distributed schema) is published to a target. |
+| `SCHEMA_DELETED`          | A subgraph/service is deleted from a target.                                       |
+| `SCHEMA_VERSION_PROMOTED` | A schema version of one target is promoted to another target.                      |
+| `SCHEMA_CHECK_APPROVED`   | A failed schema check is approved.                                                 |
+
+Their `metadata` contains the following fields:
+
+| Field                   | Event types                                                     | Description                                                                                                              |
+| ----------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `projectId`             | All                                                             | The project of the affected target.                                                                                      |
+| `targetId`              | All                                                             | The affected target. For `SCHEMA_VERSION_PROMOTED`, the target the schema version was promoted to.                       |
+| `schemaVersionId`       | `SCHEMA_PUBLISHED`, `SCHEMA_DELETED`, `SCHEMA_VERSION_PROMOTED` | The schema version created by the action.                                                                                |
+| `sourceTargetId`        | `SCHEMA_VERSION_PROMOTED`                                       | The target the schema version was promoted from.                                                                         |
+| `sourceSchemaVersionId` | `SCHEMA_VERSION_PROMOTED`                                       | The schema version that was promoted.                                                                                    |
+| `schemaCheckId`         | `SCHEMA_CHECK_APPROVED`                                         | The approved schema check.                                                                                               |
+| `serviceName`           | `SCHEMA_PUBLISHED`, `SCHEMA_DELETED`, `SCHEMA_CHECK_APPROVED`   | The name of the subgraph/service, or `null` for a monolithic schema.                                                     |
+| `targetAccessToken`     | `SCHEMA_PUBLISHED`, `SCHEMA_DELETED`, `SCHEMA_CHECK_APPROVED`   | `{ "token": "…" }` with a masked identifier of the legacy registry access token that caused the event, otherwise `null`. |
+
+Actions done with a legacy registry access token have no user or organization access token to
+attribute the event to. For those events, `actor.type` is `system` and the token is identified in
+`metadata.targetAccessToken` instead.
+
+```json
+{
+  "version": 1,
+  "id": "3c1d6e2a-7b4f-4a8e-9d0c-5f2e1a3b4c6d",
+  "timestamp": "2026-12-15T09:30:00Z",
+  "eventType": "SCHEMA_PUBLISHED",
+  "organization": { "id": "4f2a5c0e-1b3d-4e6f-9a8b-7c6d5e4f3a2b" },
+  "actor": {
+    "type": "organizationAccessToken",
+    "user": null,
+    "accessToken": { "id": "7e6d5c4b-3a2f-4e1d-9c8b-1a2b3c4d5e6f", "firstCharacters": "hvo1/abc" },
+    "ipAddress": "203.0.113.42",
+    "userAgent": "hive-cli/0.50.0"
+  },
+  "metadata": {
+    "projectId": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
+    "targetId": "c3d4e5f6-a7b8-4c9d-8e0f-2a3b4c5d6e7f",
+    "schemaVersionId": "d4e5f6a7-b8c9-4d0e-9f1a-3b4c5d6e7f8a",
+    "serviceName": "products",
+    "targetAccessToken": null
+  }
+}
+```
