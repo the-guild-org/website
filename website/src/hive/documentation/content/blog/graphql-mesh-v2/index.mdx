@@ -22,7 +22,7 @@ Today, we're excited to introduce GraphQL Mesh v2: an open, declarative, and pla
 
 Here is what that means in practice:
 
-- **Compatible with Apollo Connectors.** Mesh v2 adopts the `@connect` and `@source` directives for HTTP and REST APIs, so the same schema runs on Apollo Router and on [Hive Gateway](https://the-guild.dev/graphql/hive/gateway).
+- **Compatible with Apollo Connectors.** Mesh v2 adopts the `@connect` and `@source` directives for HTTP and REST APIs, so the same schema runs on Apollo Router and on [Hive Gateway](https://the-guild.dev/graphql/hive/gateway), and soon on [Hive Router](https://the-guild.dev/graphql/hive/router) too.
 - **Not only REST.** The same declarative model covers SQL databases, MongoDB, Neo4j, gRPC, Thrift, SOAP, OData, and existing GraphQL APIs.
 - **No platform required.** GraphQL Mesh and Hive Gateway are MIT licensed. You don't need a vendor account, a hosted registry, or a particular gateway to compose and run your graph.
 - **Generate, hand-write, or both.** Start from an OpenAPI document or a database, write the SDL yourself, or let a coding agent do it.
@@ -142,7 +142,9 @@ The upstream API calls the field `body`. Your GraphQL API calls it `comment`. Th
 
 Mesh can generate Connectors from existing API descriptions, transform them, or work with Connectors you write yourself. Compatible Connector schemas can execute directly on Apollo Router and Hive Gateway.
 
-Already using Apollo Router? You can use Mesh to build your Connector subgraphs without replacing your gateway. And if you already have Apollo Connectors schemas, you can run them on Hive Gateway, which is MIT licensed and has no request limits.
+Hive Router, our MIT-licensed router written in Rust, is next: [Apollo Connectors support is on its way](https://github.com/graphql-hive/router/pull/2035) in an upcoming release. It executes the REST calls declared with `@source` and `@connect` itself, with no GraphQL server behind the connector subgraph and no extra router configuration, for supergraphs composed by either Hive or Apollo composition.
+
+Already using Apollo Router? You can use Mesh to build your Connector subgraphs without replacing your gateway. And if you already have Apollo Connectors schemas, you can run them on Hive Gateway today and on Hive Router soon. Both are MIT licensed and have no request limits.
 
 [Explore HTTP/REST Connectors](https://graphql-mesh.dev/v2/protocols/http-rest) · [Try community Connector schemas](https://graphql-mesh.dev/v2/examples/community-connectors)
 
@@ -300,8 +302,8 @@ Mesh v2 is not a replacement for Apollo Connectors. It implements the same contr
 | --- | --- | --- |
 | HTTP and REST APIs | Yes, with `@connect` and `@source` | Yes, with `@connect` and `@source` |
 | Other sources | SQL, MongoDB, Neo4j, gRPC, ConnectRPC, Twirp, Thrift, SOAP, OData, GraphQL | Not covered; you write a subgraph service |
-| Where it runs | Hive Gateway (in-process), Apollo Router (HTTP Connectors), or any GraphQL server through `buildSubgraphSchema` | Apollo Router |
-| Composition | Mesh Compose, locally or in CI, with any registry or none | Apollo composition |
+| Where it runs | Hive Gateway (in-process), Apollo Router and the upcoming Hive Router release (HTTP Connectors), or any GraphQL server through `buildSubgraphSchema` | Apollo Router |
+| Composition | Mesh Compose, locally or in CI, with any registry or none | Apollo composition (Rover or GraphOS) |
 | Platform account | Not required | Apollo Router connects to GraphOS |
 | License | MIT | Elastic License v2 (Apollo Router) |
 | Subscriptions | Event-driven subscriptions (EDFS) and webhooks | `@connect` applies to `Query` and `Mutation` fields |
@@ -491,7 +493,7 @@ There are also two useful ways to execute integrations.
 
 With Hive Gateway, supported Mesh transports and Connectors can run directly inside the gateway process. This is useful when you want to integrate several APIs without deploying an additional service for each one.
 
-With Apollo Router, compatible HTTP/REST Connectors can run natively. SQL, gRPC, and other Mesh-specific integrations can be exposed as independently served Federation subgraphs.
+With Apollo Router, compatible HTTP/REST Connectors can run natively. The same will apply to Hive Router once its [Connectors support](https://github.com/graphql-hive/router/pull/2035) ships. SQL, gRPC, and other Mesh-specific integrations can be exposed as independently served Federation subgraphs.
 
 ```mermaid
 flowchart TD
@@ -633,15 +635,15 @@ And if you're already using Federation, you can simply start with one API or dat
 
 ### Is GraphQL Mesh v2 compatible with Apollo Connectors?
 
-Yes. Mesh v2 uses the same `@connect` and `@source` directives for HTTP and REST APIs. Compatible Connector schemas run on both Apollo Router and Hive Gateway, and Mesh can generate them from an OpenAPI document.
+Yes. Mesh v2 uses the same `@connect` and `@source` directives for HTTP and REST APIs. Compatible Connector schemas run on both Apollo Router and Hive Gateway, and Mesh can generate them from an OpenAPI document. Connectors support is also coming to Hive Router in an upcoming release.
 
 ### Do I need Apollo GraphOS or Hive Console to use Mesh?
 
 No. Mesh Compose produces a supergraph locally or in CI, and you can deploy that file directly. Publishing to a schema registry is optional.
 
-### Can I use Mesh with Apollo Router?
+### Can I use Mesh with Apollo Router or Hive Router?
 
-Yes. HTTP/REST Connectors run natively on Apollo Router. SQL, gRPC, and other Mesh integrations run as regular Federation subgraphs that Apollo Router can query.
+Yes. HTTP/REST Connectors run natively on Apollo Router, and [Hive Router is adding the same support](https://github.com/graphql-hive/router/pull/2035) in an upcoming release. SQL, gRPC, and other Mesh integrations run as regular Federation subgraphs that either router can query.
 
 ### Can I connect a gRPC service or a SQL database to GraphQL Federation without writing a subgraph?
 
