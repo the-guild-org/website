@@ -33,6 +33,25 @@ test('preservePath redirects keep the rest of the path and the query', () => {
   );
 });
 
+test('Mesh preservePath redirects mirror the feTS pattern onto graphql-mesh.dev', () => {
+  const record = { redirect: 'https://graphql-mesh.dev', preservePath: true };
+  const target = (url: string) => redirectTarget(record, new URL(url), '/graphql/mesh');
+
+  equal(target('https://the-guild.dev/graphql/mesh'), 'https://graphql-mesh.dev/');
+  equal(
+    target('https://the-guild.dev/graphql/mesh/v1/getting-started?x=1'),
+    'https://graphql-mesh.dev/v1/getting-started?x=1',
+  );
+  equal(
+    redirectTarget(
+      { redirect: 'https://graphql-mesh.dev' },
+      new URL('https://the-guild.dev/mesh'),
+      '/mesh',
+    ),
+    'https://graphql-mesh.dev',
+  );
+});
+
 test('preserveSearch keeps the original query string', () => {
   const upstreamUrl = buildUpstreamUrl({
     request: new Request(

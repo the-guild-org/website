@@ -56,6 +56,21 @@ export const jsonConfig = {
       redirect: 'https://fets.dev',
       preservePath: true,
     },
+    // GraphQL Mesh docs live on graphql-mesh.dev. Keep Guild menu presence via
+    // link-out; this mapping stops duplicate /graphql/mesh pages on the-guild.dev.
+    '/graphql/mesh': {
+      redirect: 'https://graphql-mesh.dev',
+      preservePath: true,
+    },
+    '/mesh': {
+      redirect: 'https://graphql-mesh.dev',
+    },
+    '/api/mesh': {
+      redirect: 'https://graphql-mesh.dev',
+    },
+    '/graphql/mesh-2': {
+      redirect: 'https://graphql-mesh.dev',
+    },
     '/heltin': {
       rewrite: 'heltin.pages.dev',
       crisp: {
