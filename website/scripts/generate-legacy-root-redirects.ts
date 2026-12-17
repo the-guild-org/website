@@ -41,7 +41,7 @@ import {
 } from './lib/redirects-file.ts';
 
 /** Which product a shared path belongs to; the old root domains, oldest first. */
-const PRIORITY = ['hive', 'codegen', 'yoga-server', 'envelop', 'mesh', 'inspector'];
+const PRIORITY = ['hive', 'codegen', 'yoga-server', 'envelop', 'inspector'];
 const FAMILIES = [
   'docs',
   'tutorial',
@@ -62,14 +62,14 @@ const FAMILIES = [
  * path, when there is one, and the version root to the docs root. Static
  * rules only — a wildcard would send the pages that did not survive the
  * version change into a 404 (SEO-09). A version still served as its own
- * section (Envelop's /v2 and /v3, Mesh's /v1) is left alone.
+ * section (Envelop's /v2 and /v3) is left alone.
  */
 const RETIRED_VERSIONS: Record<string, string[]> = {
   'apollo-angular': ['v1', 'v2'],
   envelop: ['v4'],
 };
 /** Products whose docs chrome emitted breadcrumb URLs for page-less categories. */
-const CATEGORY_PRODUCTS = ['hive', 'yoga-server', 'envelop', 'mesh', 'codegen', 'inspector'];
+const CATEGORY_PRODUCTS = ['hive', 'yoga-server', 'envelop', 'codegen', 'inspector'];
 /** Directories under a product mount that hold assets or listings, not docs. */
 const NON_DOCS_DIRECTORIES = new Set([
   '_astro',
