@@ -170,18 +170,17 @@ supergraph. On a reload, it keeps the one it already has.
 
 #### In the subgraphs
 
-Subgraphs need Federation v2.8 or later, and import `@cacheControl` from the cache spec, the same
-link the supergraph gets:
+Subgraphs need Federation v2.8 or later. Import both `@cacheControl` and `CacheControlScope` from
+the cache spec, the same link the supergraph gets, and declare them in the subgraph schema:
 
 ```graphql
 extend schema
   @link(url: "https://specs.apollo.dev/federation/v2.8", import: ["@key"])
-  @link(url: "https://specs.graphql-hive.com/cache/v0.1", import: ["@cacheControl"])
-```
+  @link(
+    url: "https://specs.graphql-hive.com/cache/v0.1"
+    import: ["@cacheControl", "CacheControlScope"]
+  )
 
-You don't need to declare the directive, composition provides it:
-
-```graphql
 enum CacheControlScope {
   PUBLIC
   PRIVATE
@@ -194,6 +193,18 @@ directive @cacheControl(
 ) on FIELD_DEFINITION | OBJECT
 ```
 
+Composition doesn't add these definitions for you. Subgraph libraries check the directives a schema
+uses, so the subgraph has to declare them itself. The definitions must match the ones above
+(`scope: CacheControlScope!` is accepted too), or composition fails with
+`DIRECTIVE_DEFINITION_INVALID` and shows the expected definition. Importing `@cacheControl` without
+`CacheControlScope` fails with `INVALID_LINK_DIRECTIVE_USAGE`.
+
+<Callout>
+  Already declare `@cacheControl` for a cache control plugin in your subgraph server? A definition
+  `on FIELD_DEFINITION | OBJECT | INTERFACE | UNION` is rejected. Narrow it to
+  `on FIELD_DEFINITION | OBJECT` and add `CacheControlScope` to the import.
+</Callout>
+
 Use it on object types and their fields. On an interface, an interface field or a union it's a
 composition error: those get their hints from the object types behind them (see
 [Interfaces and unions](#interfaces-and-unions)).
@@ -204,11 +215,13 @@ composition error: those get their hints from the object types behind them (see
 - `inheritMaxAge: true` makes a field, or fields returning the type, take the lifetime of the field
   above. A `maxAge` next to it is ignored.
 
-The import is the only way to opt in. It can be renamed, like
-`import: [{ name: "@cacheControl", as: "@cache" }]`. Linking the spec without importing
-`@cacheControl` doesn't opt in, and using `@cache__cacheControl` is a composition error. A subgraph's
-own `@cacheControl` definition, passed on with `@composeDirective` or not, is an ordinary directive,
-and the router ignores it.
+The import is the only way to opt in. Both names can be renamed, like
+`import: [{ name: "@cacheControl", as: "@cache" }, { name: "CacheControlScope", as: "Scope" }]`, and
+then the definitions use the new names. Linking the spec without importing `@cacheControl` doesn't
+opt in. Names like `@cache__cacheControl` or
+`cache__CacheControlScope` aren't supported, and using `@cache__cacheControl` is a composition
+error. A `@cacheControl` the subgraph declares without importing it from the cache spec, passed on
+with `@composeDirective` or not, is an ordinary directive, and the router ignores it.
 
 If your subgraph server already turns `@cacheControl` into a `Cache-Control` header, keep it. The
 router's lifetime is never longer than the header's.
