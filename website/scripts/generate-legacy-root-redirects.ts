@@ -260,9 +260,6 @@ setRuleBlocks(lines, MESH_BLOCK, [], BY);
 setRuleBlocks(lines, PARTNERS_BLOCK, [], BY);
 const existing = new Set(lines.filter(isRule).map(sourceOf));
 const freshCategories = categoryRules.filter(rule => !existing.has(sourceOf(rule)));
-const meshRules = meshLegacyPaths
-  .filter(path => !existing.has(path) && !resolvesInDist(path))
-  .map(path => `${path} ${MESH_ROOT}${path === '/' ? '' : path} 301`);
 
 // Where a legacy root path's page went. Only Hive's own moves and Envelop's
 // retired v4: the root /docs space served Hive during the base-path bug, and
@@ -294,6 +291,17 @@ const fresh = rules.filter(rule => {
   const source = sourceOf(rule);
   return !existing.has(source) && !resolvesInDist(source);
 });
+// Product / category / feTS rules win over Mesh externals for the same source
+// (e.g. `/docs` must not also redirect to graphql-mesh.dev).
+const claimed = new Set([
+  ...existing,
+  ...fresh.map(sourceOf),
+  ...freshCategories.map(sourceOf),
+  ...FETS_RULES.map(sourceOf),
+]);
+const meshRules = meshLegacyPaths
+  .filter(path => !claimed.has(path) && !resolvesInDist(path))
+  .map(path => `${path} ${MESH_ROOT}${path === '/' ? '' : path} 301`);
 setRuleBlocks(lines, LEGACY_BLOCK, fresh, BY);
 setRuleBlocks(lines, CATEGORY_BLOCK, freshCategories, BY);
 setRuleBlocks(
