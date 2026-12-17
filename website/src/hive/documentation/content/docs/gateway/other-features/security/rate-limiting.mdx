@@ -276,8 +276,10 @@ type Mutation {
 ### Limit per Argument (e.g. per ID)
 
 Set `identifier` to the full bucket key, including viewer identity and any field arguments you want
-in the budget. `identifier` and `message` use Mesh string interpolation (`{$args…}`,
-`{$request.headers…}`, `{$context…}`, `{$env…}`, and `??` / `?!`):
+in the budget. `identifier` and `message` use **Mesh string interpolation** (`{$args…}`,
+`{$request.headers…}`, `{$context…}`, `{$env…}`, and `??` / `?!`) — the same templates as
+[`@graphql-mesh/plugin-rate-limit`](https://graphql-mesh.dev/v2/guides/rate-limit) (and the Mesh
+rate-limiter Hive Gateway is aligning on):
 
 ```graphql title="subgraph.graphql"
 type Query {
@@ -292,9 +294,7 @@ type Query {
 ```
 
 When `identifier` is omitted, the gateway buckets by the default viewer identity (authorization
-header, then client IP / forwarded-for). See the
-[Mesh rate limiting guide](https://graphql-mesh.dev/v2/guides/rate-limit) for the shared interpolator
-and identifier rules.
+header, then client IP / forwarded-for).
 
 ### Limit by Array Length
 

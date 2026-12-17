@@ -58,6 +58,20 @@ export const jsonConfig = {
     },
     // GraphQL Mesh docs live on graphql-mesh.dev. Keep Guild menu presence via
     // link-out; this mapping stops duplicate /graphql/mesh pages on the-guild.dev.
+    // More-specific Mesh paths must be listed before the /graphql/mesh prefix
+    // match (Object.keys().find returns the first prefix match).
+    '/graphql/mesh/v1/configuration': {
+      redirect: 'https://graphql-mesh.dev/v1/getting-started',
+    },
+    '/graphql/mesh/v1/serve': {
+      redirect: 'https://the-guild.dev/graphql/hive/docs/gateway',
+    },
+    '/graphql/mesh/changelog': {
+      redirect: 'https://graphql-mesh.dev/',
+    },
+    '/graphql/mesh/changelogs': {
+      redirect: 'https://graphql-mesh.dev/',
+    },
     '/graphql/mesh': {
       redirect: 'https://graphql-mesh.dev',
       preservePath: true,

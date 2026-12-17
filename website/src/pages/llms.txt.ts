@@ -36,7 +36,6 @@ export const GET: APIRoute = async () => {
 - [Full GraphQL Yoga documentation as one file](${SITE}/graphql/yoga-server/llms-full.txt)
 - [GraphQL Mesh](https://graphql-mesh.dev): any API into Federation-ready subgraphs
 - [GraphQL Mesh documentation index for LLMs](https://graphql-mesh.dev/llms.txt)
-- [Full GraphQL Mesh documentation as one file](https://graphql-mesh.dev/llms-full.txt)
 - [Envelop](${SITE}/graphql/envelop): the GraphQL plugin system
 - [Envelop documentation index for LLMs](${SITE}/graphql/envelop/llms.txt)
 - [Full Envelop documentation as one file](${SITE}/graphql/envelop/llms-full.txt)

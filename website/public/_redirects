@@ -3,8 +3,17 @@
 /contact /#talk-to-an-engineer 302
 # There is no site-wide full text; the index links every product's own llms-full.txt.
 /llms-full.txt /llms.txt 301
+# Mesh docs live on graphql-mesh.dev. Keep Pages rules in sync with the router so
+# a Pages-first (or Worker-rollback) deploy still redirects instead of 404ing.
+# Specific legacy mappings before the splat (first match wins).
+/graphql/mesh/v1/configuration https://graphql-mesh.dev/v1/getting-started 301
+/graphql/mesh/v1/serve https://the-guild.dev/graphql/hive/docs/gateway 301
+/graphql/mesh/v1/serve/* https://the-guild.dev/graphql/hive/docs/gateway/:splat 301
+/graphql/mesh/changelog https://graphql-mesh.dev/ 301
+/graphql/mesh/changelogs https://graphql-mesh.dev/ 301
+/graphql/mesh https://graphql-mesh.dev/ 301
+/graphql/mesh/* https://graphql-mesh.dev/:splat 301
 # The old Mesh site was reachable at /api/mesh from some docs.
-# Mesh docs live on graphql-mesh.dev (router also redirects /graphql/mesh).
 /api/mesh https://graphql-mesh.dev 301
 # The old graphql-tools "remote schemas" guide became a Schema Stitching page; the
 # generated Tools API reference still links to the old root path.

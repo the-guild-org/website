@@ -52,6 +52,25 @@ test('Mesh preservePath redirects mirror the feTS pattern onto graphql-mesh.dev'
   );
 });
 
+test('Mesh legacy Guild mappings keep their specific destinations', () => {
+  equal(
+    redirectTarget(
+      { redirect: 'https://graphql-mesh.dev/v1/getting-started' },
+      new URL('https://the-guild.dev/graphql/mesh/v1/configuration'),
+      '/graphql/mesh/v1/configuration',
+    ),
+    'https://graphql-mesh.dev/v1/getting-started',
+  );
+  equal(
+    redirectTarget(
+      { redirect: 'https://the-guild.dev/graphql/hive/docs/gateway' },
+      new URL('https://the-guild.dev/graphql/mesh/v1/serve'),
+      '/graphql/mesh/v1/serve',
+    ),
+    'https://the-guild.dev/graphql/hive/docs/gateway',
+  );
+});
+
 test('preserveSearch keeps the original query string', () => {
   const upstreamUrl = buildUpstreamUrl({
     request: new Request(
