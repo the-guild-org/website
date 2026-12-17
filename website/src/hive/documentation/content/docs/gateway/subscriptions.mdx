@@ -844,7 +844,10 @@ type Product @key(fields: "id") {
 }
 ```
 
-And then we need to add the subscription fields like this:
+And then we need to add the subscription fields like this. Mesh v2 wires EDFS with
+`@pubsubOperation` / `@pubsubPublish` from the
+[pubsub specification](https://specs.graphql-mesh.dev/pubsub/v0.1) (prefer these over the older
+`@resolveTo(pubsubTopic:)` form):
 
 ```ts title="mesh.config.ts"
 import {
@@ -861,19 +864,27 @@ export const composeConfig = defineConfig({
     },
   ],
   additionalTypeDefs: /* GraphQL */ `
+    extend schema
+      @link(
+        url: "https://specs.graphql-mesh.dev/pubsub/v0.1"
+        import: ["@pubsubOperation"]
+      )
+
     extend schema {
       subscription: Subscription
     }
     type Subscription {
-      newProduct: Product! @resolveTo(pubsubTopic: "new_product")
+      newProduct: Product! @pubsubOperation(pubsubTopic: "new_product")
     }
   `,
 });
 ```
 
 The composed supergraph schema will now contain a `newProduct` subscription field that will have the
-gateway subscribe to the `new_product` topic. This is done by the `@resolveTo` directive where the
-`pubsubTopic` argument specifies the topic to subscribe to.
+gateway subscribe to the `new_product` topic. That wiring comes from `@pubsubOperation`, where the
+`pubsubTopic` argument specifies the topic to listen on. Topic templates can also interpolate
+`{$args…}` (for example `product_updated.{$args.id}`) when each id has its own stream — see the
+[Mesh EDFS guide](https://graphql-mesh.dev/v2/guides/subscriptions/edfs).
 
 Hive Gateway will intelligently detect the best subgraph to resolve the `Product` from by looking at
 the subscription event data.
