@@ -281,6 +281,13 @@ in the budget. `identifier` and `message` use **Mesh string interpolation** (`{$
 [`@graphql-mesh/plugin-rate-limit`](https://graphql-mesh.dev/v2/guides/rate-limit) (and the Mesh
 rate-limiter Hive Gateway is aligning on):
 
+<Callout type="info">
+  Mesh-style `{$…}` templates (including `??`) are correct for Mesh and for Hive Gateway after it
+  switches its field limiter to `@graphql-mesh/plugin-rate-limit`. Until that cutover, the built-in
+  Envelop path only resolves `{args.*}` / `{context.*}` for directive `identifier` (no `??`). Use
+  those Envelop placeholders only if you must stay on a pre-cutover Gateway binary.
+</Callout>
+
 ```graphql title="subgraph.graphql"
 type Query {
   getProduct(id: ID!): Product
