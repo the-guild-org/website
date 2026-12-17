@@ -65,13 +65,11 @@ export const jsonConfig = {
     },
     '/graphql/mesh/v1/serve': {
       redirect: 'https://the-guild.dev/graphql/hive/docs/gateway',
+      // Keep /v1/serve/<page> on the Gateway docs path (Pages splat already does).
+      preservePath: true,
     },
-    '/graphql/mesh/changelog': {
-      redirect: 'https://graphql-mesh.dev/',
-    },
-    '/graphql/mesh/changelogs': {
-      redirect: 'https://graphql-mesh.dev/',
-    },
+    // Changelogs live on graphql-mesh.dev/changelogs/* — preservePath on
+    // /graphql/mesh sends /graphql/mesh/changelogs/<pkg> there (no home soft-404).
     '/graphql/mesh': {
       redirect: 'https://graphql-mesh.dev',
       preservePath: true,

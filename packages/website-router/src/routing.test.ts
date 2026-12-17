@@ -69,6 +69,30 @@ test('Mesh legacy Guild mappings keep their specific destinations', () => {
     ),
     'https://the-guild.dev/graphql/hive/docs/gateway',
   );
+  equal(
+    redirectTarget(
+      { redirect: 'https://the-guild.dev/graphql/hive/docs/gateway', preservePath: true },
+      new URL('https://the-guild.dev/graphql/mesh/v1/serve/subscriptions'),
+      '/graphql/mesh/v1/serve',
+    ),
+    'https://the-guild.dev/graphql/hive/docs/gateway/subscriptions',
+  );
+});
+
+test('Mesh changelogs preservePath to graphql-mesh.dev/changelogs (no home soft-404)', () => {
+  const record = { redirect: 'https://graphql-mesh.dev', preservePath: true };
+  equal(
+    redirectTarget(
+      record,
+      new URL('https://the-guild.dev/graphql/mesh/changelogs/compose-cli'),
+      '/graphql/mesh',
+    ),
+    'https://graphql-mesh.dev/changelogs/compose-cli',
+  );
+  equal(
+    redirectTarget(record, new URL('https://the-guild.dev/graphql/mesh/changelog'), '/graphql/mesh'),
+    'https://graphql-mesh.dev/changelog',
+  );
 });
 
 test('preserveSearch keeps the original query string', () => {

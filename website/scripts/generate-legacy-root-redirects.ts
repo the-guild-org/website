@@ -28,7 +28,9 @@
  * (its other owners' pages get static rules first, and static rules win),
  * static rules for the rest. Runs after every product's own redirects.
  */
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DIST, publicPath, resolvesInDist } from './lib/build-output.ts';
 import {
   barePartnerRules,
@@ -93,6 +95,7 @@ const BY = 'scripts/generate-legacy-root-redirects.ts';
 const LEGACY_BLOCK = 'Legacy root paths of the old product sites';
 const CATEGORY_BLOCK = 'Docs categories without a page of their own';
 const FETS_BLOCK = 'Root paths of the old feTS site';
+const MESH_BLOCK = 'Root paths of the old GraphQL Mesh site';
 /**
  * feTS kept its docs at the root of its old domain; Google still requests
  * /server/... and /client/... here, and every page lives on at fets.dev.
@@ -101,6 +104,19 @@ const FETS_RULES = [
   '/server/* https://fets.dev/server/:splat 301',
   '/client/* https://fets.dev/client/:splat 301',
 ];
+/**
+ * Mesh docs moved to graphql-mesh.dev. Root aliases that Mesh used to own
+ * (/docs/…, /v1/…, /examples) are external 301s so dropping the Guild Mesh
+ * mount does not soft-404 Search Console. Snapshot: scripts/data/mesh-legacy-root-paths.json
+ * (from graphql-mesh.dev sitemap). Skip paths another product still serves.
+ */
+const MESH_ROOT = 'https://graphql-mesh.dev';
+const meshLegacyPaths: string[] = JSON.parse(
+  readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), 'data/mesh-legacy-root-paths.json'),
+    'utf8',
+  ),
+);
 const PARTNERS_BLOCK = 'Bare parents of wildcard rules';
 /** A directory owned by one product gets a wildcard once it has this many pages. */
 const WILDCARD_FROM = 8;
@@ -240,9 +256,13 @@ const lines = readRedirectLines();
 setRuleBlocks(lines, LEGACY_BLOCK, [], BY);
 setRuleBlocks(lines, CATEGORY_BLOCK, [], BY);
 setRuleBlocks(lines, FETS_BLOCK, [], BY);
+setRuleBlocks(lines, MESH_BLOCK, [], BY);
 setRuleBlocks(lines, PARTNERS_BLOCK, [], BY);
 const existing = new Set(lines.filter(isRule).map(sourceOf));
 const freshCategories = categoryRules.filter(rule => !existing.has(sourceOf(rule)));
+const meshRules = meshLegacyPaths
+  .filter(path => !existing.has(path) && !resolvesInDist(path))
+  .map(path => `${path} ${MESH_ROOT}${path === '/' ? '' : path} 301`);
 
 // Where a legacy root path's page went. Only Hive's own moves and Envelop's
 // retired v4: the root /docs space served Hive during the base-path bug, and
@@ -282,10 +302,12 @@ setRuleBlocks(
   FETS_RULES.filter(rule => !existing.has(sourceOf(rule))),
   BY,
 );
+setRuleBlocks(lines, MESH_BLOCK, meshRules, BY);
 setRuleBlocks(lines, PARTNERS_BLOCK, barePartnerRules(lines), BY);
 const { staticCount, dynamicCount } = checkLimits(lines);
 writeRedirectLines(lines);
 console.log(`Docs category redirects: ${freshCategories.length} static`);
+console.log(`Mesh legacy root redirects: ${meshRules.length} static → ${MESH_ROOT}`);
 console.log(
   `Legacy root redirects: ${fresh.filter(r => !/[*:]/.test(sourceOf(r))).length} static, ${fresh.filter(r => /[*:]/.test(sourceOf(r))).length} wildcard; _redirects now ${staticCount} static, ${dynamicCount} dynamic`,
 );
