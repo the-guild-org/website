@@ -5,6 +5,7 @@
  * preloads, and the page title. Included by every page's <head>.
  */
 import type { ImageMetadata } from 'astro';
+import { searchDescription, searchTitle } from '../../lib/seo-text';
 import { absoluteImageUrl, basePath, HIVE_SITE_URL as SITE_URL, withBase } from '../lib/base-path';
 import FontPreloads from './FontPreloads.astro';
 import defaultImage from '../documentation/src/routes/opengraph-image.png';
@@ -94,7 +95,7 @@ const breadcrumbJsonLd = JSON.stringify({
 
 {/* Rendered here because every page head includes this component. */}
 <FontPreloads />
-<meta name="description" content={description} />
+<meta name="description" content={searchDescription(description)} />
 {robots && <meta name="robots" content={robots} />}
 <link rel="canonical" href={withBase(canonicalUrl)} />
 <link
@@ -122,4 +123,4 @@ const breadcrumbJsonLd = JSON.stringify({
 <meta name="twitter:image" content={imageUrl} />
 <meta name="twitter:image:alt" content={imageAlt} />
 <script is:inline type="application/ld+json" set:html={breadcrumbJsonLd}></script>
-<title>{title}</title>
+<title>{searchTitle(title)}</title>
