@@ -56,6 +56,33 @@ export const jsonConfig = {
       redirect: 'https://fets.dev',
       preservePath: true,
     },
+    // GraphQL Mesh docs live on graphql-mesh.dev. Keep Guild menu presence via
+    // link-out; this mapping stops duplicate /graphql/mesh pages on the-guild.dev.
+    // More-specific Mesh paths must be listed before the /graphql/mesh prefix
+    // match (Object.keys().find returns the first prefix match).
+    '/graphql/mesh/v1/configuration': {
+      redirect: 'https://graphql-mesh.dev/v1/getting-started',
+    },
+    '/graphql/mesh/v1/serve': {
+      redirect: 'https://the-guild.dev/graphql/hive/docs/gateway',
+      // Keep /v1/serve/<page> on the Gateway docs path (Pages splat already does).
+      preservePath: true,
+    },
+    // Changelogs live on graphql-mesh.dev/changelogs/* — preservePath on
+    // /graphql/mesh sends /graphql/mesh/changelogs/<pkg> there (no home soft-404).
+    '/graphql/mesh': {
+      redirect: 'https://graphql-mesh.dev',
+      preservePath: true,
+    },
+    '/mesh': {
+      redirect: 'https://graphql-mesh.dev',
+    },
+    '/api/mesh': {
+      redirect: 'https://graphql-mesh.dev',
+    },
+    '/graphql/mesh-2': {
+      redirect: 'https://graphql-mesh.dev',
+    },
     '/heltin': {
       rewrite: 'heltin.pages.dev',
       crisp: {

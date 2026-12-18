@@ -220,17 +220,18 @@ export const gatewayConfig = defineConfig({
 ### Step 2: Add the directive definition to your subgraph
 
 Include the `@rateLimit` directive definition and import it via Federation's `@composeDirective` so
-the gateway picks it up:
+the gateway picks it up. The directive comes from the Mesh
+[rate-limit specification](https://specs.graphql-mesh.dev/rate-limit/v0.1) (Mesh v2):
 
 ```graphql title="subgraph.graphql"
 extend schema
   @link(url: "https://specs.apollo.dev/link/v1.0")
   @link(
-    url: "https://specs.apollo.dev/federation/v2.3"
+    url: "https://specs.apollo.dev/federation/v2.6"
     import: ["@composeDirective"]
   )
   @link(
-    url: "https://the-guild.dev/graphql/mesh/spec/v1.0"
+    url: "https://specs.graphql-mesh.dev/rate-limit/v0.1"
     import: ["@rateLimit"]
   )
   @composeDirective(name: "@rateLimit")
@@ -239,7 +240,7 @@ directive @rateLimit(
   max: Int
   window: String
   message: String
-  identityArgs: [String]
+  identifier: String
   arrayLengthField: String
 ) on FIELD_DEFINITION
 ```
@@ -253,7 +254,13 @@ type Query {
   getItems: [Item]
     @rateLimit(window: "1s", max: 5, message: "You are doing that too often.")
 
-  searchProducts(query: String!): [Product] @rateLimit(window: "1m", max: 30)
+  searchProducts(query: String!): [Product]
+    @rateLimit(
+      window: "1m"
+      max: 30
+      identifier: "{$request.headers.authorization->first ?? $request.headers['x-forwarded-for']->first}:{$args.query}"
+      message: "Too many searches for {$args.query}"
+    )
 }
 
 type Mutation {
@@ -268,15 +275,33 @@ type Mutation {
 
 ### Limit per Argument (e.g. per ID)
 
-Use `identityArgs` to rate-limit access per field argument, for example, limiting how often each
-unique product ID can be fetched:
+Set `identifier` to the full bucket key, including viewer identity and any field arguments you want
+in the budget. `identifier` and `message` use **Mesh string interpolation** (`{$args…}`,
+`{$request.headers…}`, `{$context…}`, `{$env…}`, and `??` / `?!`) — the same templates as
+[`@graphql-mesh/plugin-rate-limit`](https://graphql-mesh.dev/v2/guides/rate-limit) (and the Mesh
+rate-limiter Hive Gateway is aligning on):
+
+<Callout type="info">
+  Mesh-style `{$…}` templates (including `??`) are correct for Mesh and for Hive Gateway after it
+  switches its field limiter to `@graphql-mesh/plugin-rate-limit`. Until that cutover, the built-in
+  Envelop path only resolves `{args.*}` / `{context.*}` for directive `identifier` (no `??`). Use
+  those Envelop placeholders only if you must stay on a pre-cutover Gateway binary.
+</Callout>
 
 ```graphql title="subgraph.graphql"
 type Query {
   getProduct(id: ID!): Product
-    @rateLimit(window: "1m", max: 10, identityArgs: ["id"])
+    @rateLimit(
+      window: "1m"
+      max: 10
+      identifier: "{$request.headers.authorization->first ?? $request.headers['x-forwarded-for']->first}:{$args.id}"
+      message: "Too many lookups for {$args.id}"
+    )
 }
 ```
+
+When `identifier` is omitted, the gateway buckets by the default viewer identity (authorization
+header, then client IP / forwarded-for).
 
 ### Limit by Array Length
 
@@ -292,13 +317,13 @@ type Mutation {
 
 ### Directive Field Reference
 
-| Option             | Type       | Description                                                                                                                                                                                            |
-| ------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `window`           | `string`   | Time interval for the rate limit window. Accepts human-readable durations such as `"1s"`, `"30s"`, `"1m"`, `"1h"`.                                                                                     |
-| `max`              | `number`   | Maximum number of calls to the field allowed within the `window`.                                                                                                                                      |
-| `identityArgs`     | `[string]` | Field argument names used to distinguish callers. For example, `["id"]` rate-limits each unique value of the `id` argument separately. Supports nested paths via dot notation (e.g. `"input.userId"`). |
-| `message`          | `string`   | Custom error message returned when the rate limit is exceeded.                                                                                                                                         |
-| `arrayLengthField` | `string`   | Name of an array argument whose length is counted as the number of calls (useful for bulk operations).                                                                                                 |
+| Option             | Type     | Description                                                                                                                                                                       |
+| ------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `window`           | `string` | Time interval for the rate limit window. Accepts human-readable durations such as `"1s"`, `"30s"`, `"1m"`, `"1h"`.                                                                |
+| `max`              | `number` | Maximum number of calls to the field allowed within the `window`.                                                                                                                 |
+| `identifier`       | `string` | Full bucket key as a Mesh template (viewer identity and/or `{$args…}`). When omitted, the default viewer identity is used.                                                        |
+| `message`          | `string` | Custom error message when the rate limit is exceeded. Same interpolator as `identifier`.                                                                                          |
+| `arrayLengthField` | `string` | Name of an array argument whose length is counted as the number of calls (useful for bulk operations).                                                                            |
 
 ## Distributed Rate Limiting with Redis
 

@@ -3,8 +3,14 @@
 /contact /#talk-to-an-engineer 302
 # There is no site-wide full text; the index links every product's own llms-full.txt.
 /llms-full.txt /llms.txt 301
+# Mesh docs live on graphql-mesh.dev. Keep Pages rules in sync with the router so
+# a Pages-first (or Worker-rollback) deploy still redirects instead of 404ing.
+# Specific legacy mappings before the splat (first match wins). Wildcards must
+# stay at the end of this file (after all static rules) for Codegen + CF limits.
+/graphql/mesh/v1/configuration https://graphql-mesh.dev/v1/getting-started 301
+/graphql/mesh/v1/serve https://the-guild.dev/graphql/hive/docs/gateway 301
 # The old Mesh site was reachable at /api/mesh from some docs.
-/api/mesh /graphql/mesh 301
+/api/mesh https://graphql-mesh.dev 301
 # The old graphql-tools "remote schemas" guide became a Schema Stitching page; the
 # generated Tools API reference still links to the old root path.
 /docs/remote-schemas /graphql/stitching/docs/getting-started/remote-subschemas 301
@@ -14,8 +20,8 @@
 /graphql/yoga /graphql/yoga-server 301
 /graphql-yoga /graphql/yoga-server 301
 /graphql/yoga-server/doc /graphql/yoga-server/docs 301
-/mesh /graphql/mesh 301
-/graphql/mesh-2 /graphql/mesh 301
+/mesh https://graphql-mesh.dev 301
+/graphql/mesh-2 https://graphql-mesh.dev 301
 /oss-friends /graphql/hive/oss-friends 301
 /blog/graphql-inspector /graphql/hive/blog/introducing-graphql-inspector 301
 /handbook/appendices /graphql/stitching/handbook 301
@@ -59,3 +65,8 @@
 /privacy-policy.pdf /graphql/hive/privacy-policy.pdf 301
 /sla.pdf /graphql/hive/sla.pdf 301
 /sla-enterprise.pdf /graphql/hive/sla-enterprise.pdf 301
+# Mesh entry + path-preserving splat (must be last among Mesh rules; wildcards
+# after every static rule above so Codegen/CF do not treat later statics as dynamic).
+/graphql/mesh https://graphql-mesh.dev/ 301
+/graphql/mesh/v1/serve/* https://the-guild.dev/graphql/hive/docs/gateway/:splat 301
+/graphql/mesh/* https://graphql-mesh.dev/:splat 301

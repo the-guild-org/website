@@ -28,7 +28,9 @@
  * (its other owners' pages get static rules first, and static rules win),
  * static rules for the rest. Runs after every product's own redirects.
  */
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DIST, publicPath, resolvesInDist } from './lib/build-output.ts';
 import {
   barePartnerRules,
@@ -41,7 +43,7 @@ import {
 } from './lib/redirects-file.ts';
 
 /** Which product a shared path belongs to; the old root domains, oldest first. */
-const PRIORITY = ['hive', 'codegen', 'yoga-server', 'envelop', 'mesh', 'inspector'];
+const PRIORITY = ['hive', 'codegen', 'yoga-server', 'envelop', 'inspector'];
 const FAMILIES = [
   'docs',
   'tutorial',
@@ -62,14 +64,14 @@ const FAMILIES = [
  * path, when there is one, and the version root to the docs root. Static
  * rules only — a wildcard would send the pages that did not survive the
  * version change into a 404 (SEO-09). A version still served as its own
- * section (Envelop's /v2 and /v3, Mesh's /v1) is left alone.
+ * section (Envelop's /v2 and /v3) is left alone.
  */
 const RETIRED_VERSIONS: Record<string, string[]> = {
   'apollo-angular': ['v1', 'v2'],
   envelop: ['v4'],
 };
 /** Products whose docs chrome emitted breadcrumb URLs for page-less categories. */
-const CATEGORY_PRODUCTS = ['hive', 'yoga-server', 'envelop', 'mesh', 'codegen', 'inspector'];
+const CATEGORY_PRODUCTS = ['hive', 'yoga-server', 'envelop', 'codegen', 'inspector'];
 /** Directories under a product mount that hold assets or listings, not docs. */
 const NON_DOCS_DIRECTORIES = new Set([
   '_astro',
@@ -93,6 +95,7 @@ const BY = 'scripts/generate-legacy-root-redirects.ts';
 const LEGACY_BLOCK = 'Legacy root paths of the old product sites';
 const CATEGORY_BLOCK = 'Docs categories without a page of their own';
 const FETS_BLOCK = 'Root paths of the old feTS site';
+const MESH_BLOCK = 'Root paths of the old GraphQL Mesh site';
 /**
  * feTS kept its docs at the root of its old domain; Google still requests
  * /server/... and /client/... here, and every page lives on at fets.dev.
@@ -101,6 +104,19 @@ const FETS_RULES = [
   '/server/* https://fets.dev/server/:splat 301',
   '/client/* https://fets.dev/client/:splat 301',
 ];
+/**
+ * Mesh docs moved to graphql-mesh.dev. Root aliases that Mesh used to own
+ * (/docs/…, /v1/…, /examples) are external 301s so dropping the Guild Mesh
+ * mount does not soft-404 Search Console. Snapshot: scripts/data/mesh-legacy-root-paths.json
+ * (from graphql-mesh.dev sitemap). Skip paths another product still serves.
+ */
+const MESH_ROOT = 'https://graphql-mesh.dev';
+const meshLegacyPaths: string[] = JSON.parse(
+  readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), 'data/mesh-legacy-root-paths.json'),
+    'utf8',
+  ),
+);
 const PARTNERS_BLOCK = 'Bare parents of wildcard rules';
 /** A directory owned by one product gets a wildcard once it has this many pages. */
 const WILDCARD_FROM = 8;
@@ -240,6 +256,7 @@ const lines = readRedirectLines();
 setRuleBlocks(lines, LEGACY_BLOCK, [], BY);
 setRuleBlocks(lines, CATEGORY_BLOCK, [], BY);
 setRuleBlocks(lines, FETS_BLOCK, [], BY);
+setRuleBlocks(lines, MESH_BLOCK, [], BY);
 setRuleBlocks(lines, PARTNERS_BLOCK, [], BY);
 const existing = new Set(lines.filter(isRule).map(sourceOf));
 const freshCategories = categoryRules.filter(rule => !existing.has(sourceOf(rule)));
@@ -274,6 +291,17 @@ const fresh = rules.filter(rule => {
   const source = sourceOf(rule);
   return !existing.has(source) && !resolvesInDist(source);
 });
+// Product / category / feTS rules win over Mesh externals for the same source
+// (e.g. `/docs` must not also redirect to graphql-mesh.dev).
+const claimed = new Set([
+  ...existing,
+  ...fresh.map(sourceOf),
+  ...freshCategories.map(sourceOf),
+  ...FETS_RULES.map(sourceOf),
+]);
+const meshRules = meshLegacyPaths
+  .filter(path => !claimed.has(path) && !resolvesInDist(path))
+  .map(path => `${path} ${MESH_ROOT}${path === '/' ? '' : path} 301`);
 setRuleBlocks(lines, LEGACY_BLOCK, fresh, BY);
 setRuleBlocks(lines, CATEGORY_BLOCK, freshCategories, BY);
 setRuleBlocks(
@@ -282,10 +310,12 @@ setRuleBlocks(
   FETS_RULES.filter(rule => !existing.has(sourceOf(rule))),
   BY,
 );
+setRuleBlocks(lines, MESH_BLOCK, meshRules, BY);
 setRuleBlocks(lines, PARTNERS_BLOCK, barePartnerRules(lines), BY);
 const { staticCount, dynamicCount } = checkLimits(lines);
 writeRedirectLines(lines);
 console.log(`Docs category redirects: ${freshCategories.length} static`);
+console.log(`Mesh legacy root redirects: ${meshRules.length} static → ${MESH_ROOT}`);
 console.log(
   `Legacy root redirects: ${fresh.filter(r => !/[*:]/.test(sourceOf(r))).length} static, ${fresh.filter(r => /[*:]/.test(sourceOf(r))).length} wildcard; _redirects now ${staticCount} static, ${dynamicCount} dynamic`,
 );
