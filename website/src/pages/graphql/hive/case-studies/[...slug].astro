@@ -4,6 +4,7 @@ import PackageManagerTabs from '~hive/components/mdx/PackageManagerTabs.astro';
 import PackageManagerTab from '~hive/components/mdx/Tab.astro';
 import CaseStudyLayout from '~hive/layouts/CaseStudyLayout.astro';
 import { getCollection, render, type CollectionEntry } from 'astro:content';
+import { articleDateModified, gitDates } from '../../../../lib/git-dates';
 
 type CaseStudy = CollectionEntry<'caseStudies'>;
 
@@ -54,12 +55,14 @@ const otherStories = (await getCollection('caseStudies'))
   })
   .sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title))
   .slice(0, 3);
+const date = data.date instanceof Date ? data.date.toISOString().slice(0, 10) : String(data.date);
 ---
 
 <CaseStudyLayout
   authors={data.authors ?? []}
   canonical={data.canonical}
-  date={data.date instanceof Date ? data.date.toISOString().slice(0, 10) : String(data.date)}
+  date={date}
+  dateModified={articleDateModified(entry.filePath ? gitDates(entry.filePath) : undefined, date)}
   excerpt={data.excerpt}
   otherStories={otherStories}
   slug={slug(entry.id)}
