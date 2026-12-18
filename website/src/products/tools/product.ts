@@ -12,7 +12,13 @@ export default {
   // TEMPORARY: until ardatan/graphql-tools's website-content-only branch merges.
   contentRef: 'website-content-only',
   sections: [
-    { base: '/docs', dir: 'docs', label: 'Documentation' },
+    {
+      base: '/docs',
+      dir: 'docs',
+      label: 'Documentation',
+      // The generated API reference has ~470 pages: list only the package being read.
+      collapseNav: ['/docs/api'],
+    },
     { base: '/changelogs', dir: 'changelogs', label: 'Changelogs', breadcrumb: 'Changelogs' },
   ],
   redirects: {

@@ -19,6 +19,11 @@ export interface ProductSection {
   label: string;
   /** Section root label in the breadcrumb; defaults to "Docs". */
   breadcrumb?: string;
+  /**
+   * Mount-relative href prefixes (e.g. "/docs/api") whose folders the sidebar
+   * shows only along the current page's branch; the others become one link.
+   */
+  collapseNav?: string[];
 }
 
 export interface LandingFeature {

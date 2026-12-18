@@ -18,7 +18,7 @@ import Table from '~hive/components/mdx/Table.astro';
 import TabsBase from '~hive/components/mdx/Tabs.astro';
 import { getHeadingHtmlBySlug } from '~hive/lib/docs-markdown';
 import { render } from 'astro:content';
-import type { DocsNav } from '../../docs/nav';
+import { collapseNavTree, type DocsNav } from '../../docs/nav';
 import { productRepoUrl, type ProductDefinition, type ProductSection } from '../define';
 import { entryHref } from '../nav';
 import ProductDocsLayout from './ProductDocsLayout.astro';
@@ -56,16 +56,17 @@ const sourcePath =
   product.changelog && entry.id.replace(/\/index$/, '') === 'changelog'
     ? product.changelog
     : `website/content/${entry.id}${extension}`;
+const currentPath = entryHref(section, entry.id);
 ---
 
 <ProductDocsLayout
-  currentPath={entryHref(section, entry.id)}
+  currentPath={currentPath}
   description={data.description || `${title} — ${product.name} documentation.`}
   githubUrl={`${productRepoUrl(product)}/blob/${product.branch}/${sourcePath}`}
   headings={headings}
   longPage={(entry.body?.length ?? 0) > 60_000}
   navItems={nav.items}
-  navTree={nav.tree}
+  navTree={collapseNavTree(nav.tree, currentPath, section.collapseNav)}
   product={product}
   section={section}
   title={title}
