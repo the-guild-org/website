@@ -8,17 +8,22 @@ export const DESCRIPTION_MAX = 160;
 
 /**
  * The title without its trailing " | Site" parts when the whole is too long,
- * dropping as few as needed. A title still too long without them is kept as
- * written: cutting words out of it is an editorial call.
+ * dropping as few as needed. A version a dropped part names ("GraphQL Yoga
+ * v5") stays as " (v5)", so old-version pages keep titles of their own. A
+ * title still too long without them is kept as written: cutting words out of
+ * it is an editorial call.
  */
 export function searchTitle(title: string, max = TITLE_MAX): string {
   let result = title.trim();
-  while (result.length > max) {
+  let version = '';
+  while (result.length + version.length > max) {
     const cut = result.lastIndexOf(' | ');
     if (cut <= 0) break;
+    const dropped = / (v\d+(?:\.\d+)*)$/.exec(result.slice(cut + 3))?.[1];
+    if (dropped && !version) version = ` (${dropped})`;
     result = result.slice(0, cut).trimEnd();
   }
-  return result;
+  return `${result}${version}`;
 }
 
 /**

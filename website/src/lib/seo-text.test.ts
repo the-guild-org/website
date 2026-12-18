@@ -19,6 +19,13 @@ describe('searchTitle', () => {
     );
   });
 
+  it('keeps the version of a dropped suffix', () => {
+    const title = 'Comparison with other JavaScript GraphQL Server Libraries | GraphQL Yoga v5';
+    expect(searchTitle(title)).toBe(
+      'Comparison with other JavaScript GraphQL Server Libraries (v5)',
+    );
+  });
+
   it('keeps a long title without a suffix as written', () => {
     const title = 'A'.repeat(80);
     expect(searchTitle(title)).toBe(title);
