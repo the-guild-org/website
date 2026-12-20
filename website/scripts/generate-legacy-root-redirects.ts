@@ -146,6 +146,14 @@ function pagesOf(slug: string, family: string): string[] {
 }
 
 const rules: string[] = [];
+/** Legacy root paths that a remaining product still serves, including pages a wildcard would own. */
+const productRootPages = new Set<string>();
+
+for (const family of FAMILIES) {
+  for (const slug of products) {
+    for (const page of pagesOf(slug, family)) productRootPages.add(`/${family}${page}`);
+  }
+}
 
 for (const family of FAMILIES) {
   // path (relative to the family) -> the products that have that page, PRIORITY order.
@@ -292,7 +300,9 @@ const fresh = rules.filter(rule => {
   return !existing.has(source) && !resolvesInDist(source);
 });
 // Product / category / feTS rules win over Mesh externals for the same source
-// (e.g. `/docs` must not also redirect to graphql-mesh.dev).
+// (e.g. `/docs` must not also redirect to graphql-mesh.dev). A product page
+// owned only by a directory wildcard has no exact source in `claimed`, so
+// also skip any path a remaining product still serves.
 const claimed = new Set([
   ...existing,
   ...fresh.map(sourceOf),
@@ -300,7 +310,7 @@ const claimed = new Set([
   ...FETS_RULES.map(sourceOf),
 ]);
 const meshRules = meshLegacyPaths
-  .filter(path => !claimed.has(path) && !resolvesInDist(path))
+  .filter(path => !claimed.has(path) && !resolvesInDist(path) && !productRootPages.has(path))
   .map(path => `${path} ${MESH_ROOT}${path === '/' ? '' : path} 301`);
 setRuleBlocks(lines, LEGACY_BLOCK, fresh, BY);
 setRuleBlocks(lines, CATEGORY_BLOCK, freshCategories, BY);

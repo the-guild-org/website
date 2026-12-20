@@ -258,7 +258,7 @@ type Query {
     @rateLimit(
       window: "1m"
       max: 30
-      identifier: "{$request.headers.authorization->first ?? $request.headers['x-forwarded-for']->first}:{$args.query}"
+      identifier: "{$context.jwt.payload.sub ?? $context.ip}:{$args.query}"
       message: "Too many searches for {$args.query}"
     )
 }
@@ -275,9 +275,10 @@ type Mutation {
 
 ### Limit per Argument (e.g. per ID)
 
-Set `identifier` to the full bucket key, including viewer identity and any field arguments you want
-in the budget. `identifier` and `message` use **Mesh string interpolation** (`{$args…}`,
-`{$request.headers…}`, `{$context…}`, `{$env…}`, and `??` / `?!`) — the same templates as
+Set `identifier` to the full bucket key. A per-caller budget needs a verified viewer identity. A
+per-argument budget that should apply across callers uses only the argument. `identifier` and
+`message` use **Mesh string interpolation** (`{$args…}`, `{$request.headers…}`, `{$context…}`,
+`{$env…}`, and `??` / `?!`), the same templates as
 [`@graphql-mesh/plugin-rate-limit`](https://graphql-mesh.dev/v2/guides/rate-limit) (and the Mesh
 rate-limiter Hive Gateway is aligning on):
 
@@ -294,14 +295,31 @@ type Query {
     @rateLimit(
       window: "1m"
       max: 10
-      identifier: "{$request.headers.authorization->first ?? $request.headers['x-forwarded-for']->first}:{$args.id}"
+      identifier: "{$args.id}"
       message: "Too many lookups for {$args.id}"
     )
 }
 ```
 
+`{$args.id}` is one bucket per product ID, shared by every caller. Add the verified viewer identity
+to the key when each caller should have a separate budget for that ID.
+
+The `searchProducts` example keys the bucket on the JWT subject from
+[JWT authentication](/docs/gateway/authorization-authentication). That value is present only after
+the gateway verifies the token. `$context.ip` is the fallback for a caller with no verified subject,
+and it is a viewer identity only when the gateway derives it from the connection or from a trusted
+proxy. A raw `Authorization` header or `X-Forwarded-For` value is not a viewer identity by itself. A
+client can send any value, so the bucket is not bound to that caller unless the gateway has already
+verified the credential or a trusted proxy has overwritten the forwarded header.
+
 When `identifier` is omitted, the gateway buckets by the default viewer identity (authorization
-header, then client IP / forwarded-for).
+header, then client IP / forwarded-for). That default has the same trust requirement: the
+authorization header must already be verified, and the forwarded address must come from a trusted
+proxy.
+
+Until the Mesh limiter cutover, the same keys use Envelop placeholders. That path has no `??`
+fallback, so an authenticated search budget is `{context.jwt.payload.sub}:{args.query}`, and the
+per-ID lookup budget is `{args.id}`.
 
 ### Limit by Array Length
 
