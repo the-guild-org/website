@@ -85,6 +85,14 @@ test('Mesh legacy Guild mappings keep their specific destinations', () => {
     ),
     'https://specs.graphql-mesh.dev',
   );
+  equal(
+    redirectTarget(
+      { redirect: 'https://graphql-mesh.dev/docs/guides/persisted-operations' },
+      new URL('https://the-guild.dev/graphql/mesh/docs/features/persisted-operations'),
+      '/graphql/mesh/docs/features/persisted-operations',
+    ),
+    'https://graphql-mesh.dev/docs/guides/persisted-operations',
+  );
 });
 
 test('Mesh changelogs preservePath to graphql-mesh.dev/changelogs (no home soft-404)', () => {

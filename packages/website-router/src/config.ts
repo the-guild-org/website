@@ -73,6 +73,10 @@ export const jsonConfig = {
     '/graphql/mesh/spec': {
       redirect: 'https://specs.graphql-mesh.dev',
     },
+    // Old Mesh docs path. The live page is /docs/guides/persisted-operations.
+    '/graphql/mesh/docs/features/persisted-operations': {
+      redirect: 'https://graphql-mesh.dev/docs/guides/persisted-operations',
+    },
     // Changelogs live on graphql-mesh.dev/changelogs/* — preservePath on
     // /graphql/mesh sends /graphql/mesh/changelogs/<pkg> there (no home soft-404).
     '/graphql/mesh': {
