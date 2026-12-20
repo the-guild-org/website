@@ -93,6 +93,14 @@ test('Mesh legacy Guild mappings keep their specific destinations', () => {
     ),
     'https://graphql-mesh.dev/docs/guides/persisted-operations',
   );
+  equal(
+    redirectTarget(
+      { redirect: 'https://the-guild.dev/graphql/hive/partners' },
+      new URL('https://the-guild.dev/graphql/mesh/partners'),
+      '/graphql/mesh/partners',
+    ),
+    'https://the-guild.dev/graphql/hive/partners',
+  );
 });
 
 test('Mesh changelogs preservePath to graphql-mesh.dev/changelogs (no home soft-404)', () => {

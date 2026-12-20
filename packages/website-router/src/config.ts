@@ -77,6 +77,10 @@ export const jsonConfig = {
     '/graphql/mesh/docs/features/persisted-operations': {
       redirect: 'https://graphql-mesh.dev/docs/guides/persisted-operations',
     },
+    // Live Guild Mesh partners URL already lands on the Hive partners page.
+    '/graphql/mesh/partners': {
+      redirect: 'https://the-guild.dev/graphql/hive/partners',
+    },
     // Changelogs live on graphql-mesh.dev/changelogs/* — preservePath on
     // /graphql/mesh sends /graphql/mesh/changelogs/<pkg> there (no home soft-404).
     '/graphql/mesh': {
