@@ -20,6 +20,7 @@ interface Props {
   authors: string[];
   canonical?: string;
   date: string;
+  dateModified?: string;
   description: string;
   image?: string;
   headings: TocHeading[];
@@ -34,6 +35,7 @@ const {
   authors,
   canonical,
   date,
+  dateModified,
   description,
   image,
   headings,
@@ -56,6 +58,7 @@ const postJsonLd = JSON.stringify({
   headline: title,
   description,
   datePublished: date,
+  ...(dateModified && { dateModified }),
   author: authors.map(name => {
     const author = resolveAuthor(name);
     return { '@type': 'Person', name: author.name, url: author.link };

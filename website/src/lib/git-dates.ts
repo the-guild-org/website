@@ -12,7 +12,9 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { parseNameLog } from '../../scripts/lib/content-dates.ts';
 
-export type FileDates = { published: string; modified: string };
+/** `commits`: how many commits touched the file, so a same-day edit is not
+ * mistaken for the commit that added it. */
+export type FileDates = { published: string; modified: string; commits: number };
 
 const cache = new Map<string, Map<string, FileDates>>();
 
@@ -46,8 +48,10 @@ function readDir(dir: string): Map<string, FileDates> {
     for (const [file, day] of parseNameLog(log)) {
       const absolute = path.join(root, file);
       const existing = dates.get(absolute);
-      if (existing) existing.published = day;
-      else dates.set(absolute, { published: day, modified: day });
+      if (existing) {
+        existing.published = day;
+        existing.commits++;
+      } else dates.set(absolute, { published: day, modified: day, commits: 1 });
     }
   } catch {
     return dates;
@@ -64,4 +68,21 @@ export function gitDates(file: string, dir = path.dirname(file)): FileDates | un
     cache.set(absoluteDir, dates);
   }
   return dates.get(path.resolve(file));
+}
+
+/**
+ * dateModified of a dated article (blog post, product update, case study),
+ * as YYYY-MM-DD: the file's last commit if it was edited after it was added
+ * (even the same day), otherwise its published date. This repo's history
+ * starts when the content moved in, so a file never edited since has no later
+ * change to report: its first commit is the move, not an edit.
+ */
+export function articleDateModified(
+  dates: FileDates | undefined,
+  published: string,
+): string | undefined {
+  const day = published.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
+  if (!dates || dates.commits < 2) return day;
+  return dates.modified > day ? dates.modified : day;
 }

@@ -16,12 +16,13 @@ interface Props {
   authors: (string | { name: string })[];
   canonical?: string;
   date: string;
+  dateModified?: string;
   description: string;
   headings: TocHeading[];
   title: string;
 }
 
-const { authors, canonical, date, description, headings, title } = Astro.props;
+const { authors, canonical, date, dateModified, description, headings, title } = Astro.props;
 const authorIds = authors.map(author =>
   typeof author === 'string' ? author : resolveAuthor(author).name,
 );
@@ -37,6 +38,7 @@ const updateJsonLd = JSON.stringify({
   headline: title,
   description,
   datePublished: date,
+  ...(dateModified && { dateModified }),
   author: authors.map(value => {
     const author = resolveAuthor(value);
     return { '@type': 'Person', name: author.name, url: author.link };

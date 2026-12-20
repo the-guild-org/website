@@ -7,6 +7,7 @@ import BlogPostLayout from '~hive/layouts/BlogPostLayout.astro';
 import { getHeadingHtmlBySlug } from '~hive/lib/docs-markdown';
 import { getBlogPosts } from '~hive/lib/get-blog-posts';
 import { getCollection, render, type CollectionEntry } from 'astro:content';
+import { articleDateModified, gitDates } from '../../../../lib/git-dates';
 
 type Blog = CollectionEntry<'hiveBlog'>;
 
@@ -69,6 +70,10 @@ const entrySlug = slug(entry.id);
 const authors = Array.isArray(data.authors) ? data.authors : [data.authors];
 const date = data.date instanceof Date ? data.date.toISOString().slice(0, 10) : String(data.date);
 
+const dateModified = articleDateModified(
+  entry.filePath ? gitDates(entry.filePath) : undefined,
+  date,
+);
 const allPosts = await getBlogPosts();
 const headerImage = findAsset(headerImages, entrySlug);
 const socialImage = data.ogImage ?? findAsset(socialImages, entrySlug) ?? headerImage;
@@ -79,6 +84,7 @@ const socialImage = data.ogImage ?? findAsset(socialImages, entrySlug) ?? header
   authors={authors}
   canonical={data.canonical}
   date={date}
+  dateModified={dateModified}
   description={data.description ?? ''}
   image={headerImage}
   headings={headings}
