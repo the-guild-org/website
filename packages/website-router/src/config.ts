@@ -68,6 +68,11 @@ export const jsonConfig = {
       // Keep /v1/serve/<page> on the Gateway docs path (Pages splat already does).
       preservePath: true,
     },
+    // Old directive-import URLs (`@link(url: ".../mesh/spec/v1.0")`) never had a
+    // page on graphql-mesh.dev. Send the whole family to the spec site.
+    '/graphql/mesh/spec': {
+      redirect: 'https://specs.graphql-mesh.dev',
+    },
     // Changelogs live on graphql-mesh.dev/changelogs/* — preservePath on
     // /graphql/mesh sends /graphql/mesh/changelogs/<pkg> there (no home soft-404).
     '/graphql/mesh': {

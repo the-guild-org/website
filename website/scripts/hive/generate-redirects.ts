@@ -124,8 +124,7 @@ if (deadDestinations.length > 0) {
  * (which would put static Hive rules after the first splat and fail
  * postbuild:codegen).
  */
-const START =
-  '# Generated from website/src/hive/documentation/redirects.ts. Do not edit manually.';
+const START = '# Generated from website/src/hive/documentation/redirects.ts. Do not edit manually.';
 const END = '# End of Hive generated redirects';
 const START_DYNAMIC =
   '# Hive generated wildcard redirects (from website/src/hive/documentation/redirects.ts)';

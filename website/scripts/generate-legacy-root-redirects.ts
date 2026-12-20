@@ -28,7 +28,7 @@
  * (its other owners' pages get static rules first, and static rules win),
  * static rules for the rest. Runs after every product's own redirects.
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DIST, publicPath, resolvesInDist } from './lib/build-output.ts';
