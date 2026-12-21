@@ -2,6 +2,7 @@
 
 import { equal } from 'node:assert/strict';
 import { test } from 'node:test';
+import { jsonConfig } from './config';
 import { shouldHandleFavicon } from './favicon/handler';
 import { shouldHandleFeed } from './feed/handler';
 import { shouldHandleRobotsTxt } from './robots/handler';
@@ -220,4 +221,37 @@ test('the canonical header is added per request, not to the shared response', ()
   equal(withMarkdownCanonical(notFound, 'https://the-guild.dev/a.md'), notFound);
   const html = new Response('', { headers: { 'content-type': 'text/html' } });
   equal(withMarkdownCanonical(html, 'https://the-guild.dev/a.md'), html);
+});
+
+test('renamed Mesh changelogs match their own mapping before the /graphql/mesh prefix', () => {
+  const mappings = jsonConfig.mappings as Record<
+    string,
+    { redirect?: string; preservePath?: boolean }
+  >;
+  const resolve = (pathname: string) => {
+    const url = new URL(`https://the-guild.dev${pathname}`);
+    const parts = url.pathname.split('/');
+    const match = Object.keys(mappings).find(path =>
+      path.split('/').every((part, index) => parts[index] === part),
+    )!;
+    return redirectTarget(mappings[match] as { redirect: string }, url, match);
+  };
+
+  equal(
+    resolve('/graphql/mesh/changelogs/loaders/grpc'),
+    'https://graphql-mesh.dev/changelogs/omnigraph/grpc',
+  );
+  equal(
+    resolve('/graphql/mesh/changelogs/loaders/sqlite'),
+    'https://graphql-mesh.dev/changelogs/sqlite',
+  );
+  equal(
+    resolve('/graphql/mesh/changelogs/transports/rest'),
+    'https://graphql-mesh.dev/changelogs/transport-rest',
+  );
+  // Changelogs that kept their path still go through the prefix rule.
+  equal(
+    resolve('/graphql/mesh/changelogs/compose-cli'),
+    'https://graphql-mesh.dev/changelogs/compose-cli',
+  );
 });
