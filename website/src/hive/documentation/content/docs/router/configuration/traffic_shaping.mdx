@@ -898,7 +898,7 @@ configures the `product` subgraph to have a different timeout for requests origi
 Controls whether WebSocket-enabled subgraphs (configured under
 [`subscriptions.websocket`](/docs/router/configuration/subscriptions#websocket)) reuse pooled
 connections, whether queries and mutations can also be sent over WebSocket instead of always
-using HTTP, and whether messages are compressed.
+using HTTP, whether messages are compressed and how long the handshake may take.
 
 For a walkthrough of the resulting routing behavior, see [Connection reuse and execution mode](/docs/router/subscriptions/websockets#connection-reuse-and-execution-mode).
 
@@ -910,6 +910,7 @@ traffic_shaping:
       reuse_connections: true
       execute_mode: reuse_existing
       permessage_deflate: true
+      connection_ack_timeout: 10s # default
   subgraphs:
     payments:
       pool_idle_timeout: 5s
@@ -917,6 +918,7 @@ traffic_shaping:
         reuse_connections: false
         execute_mode: websocket
         permessage_deflate: false
+        connection_ack_timeout: 30s
 ```
 
 #### `websocket.reuse_connections`
@@ -969,6 +971,26 @@ compressor and decompressor, which use about 420KiB together.
 
 To accept the extension from clients connecting to the router, see
 [`websocket.permessage_deflate`](/docs/router/subscriptions/websockets#permessage_deflate).
+
+#### `websocket.connection_ack_timeout`
+
+- **Type:** `string`
+- **Default:** `10s`
+
+How long the router waits for a WebSocket-enabled subgraph to answer its `connection_init` with
+`connection_ack`, in duration string format (e.g. `30s`). Must be more than `0s`. When omitted in a
+per-subgraph override, the value falls back to the one in `all`.
+
+A subgraph that doesn't answer in time is disconnected with the `4504` close code, and the
+operations waiting for the connection fail with `SUBGRAPH_WEBSOCKET_HANDSHAKE_FAILURE`. The next
+operation that needs a WebSocket opens a new connection. Subgraphs that authenticate the connection
+in `connection_init` can take a while to answer when many connections open at once, like after a
+deployment. For queries and mutations, [`request_timeout`](#request_timeout) also covers the wait
+for `connection_ack` and can expire first.
+
+This is separate from
+[`websocket.connection_init_timeout`](/docs/router/subscriptions/websockets#connection_init_timeout),
+which limits how long clients of the router have to send their own `connection_init`.
 
 #### Connection fingerprint
 

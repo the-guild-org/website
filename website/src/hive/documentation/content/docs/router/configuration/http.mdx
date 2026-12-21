@@ -83,6 +83,10 @@ request the router accepts can still finish during a drain. When running under a
 platform's own grace period (for example Kubernetes' `terminationGracePeriodSeconds`) must in turn
 exceed `shutdown_timeout`, otherwise the process is killed before the drain completes.
 
+When graceful shutdown starts, the router sends `1001` (going away) to open client WebSocket
+connections and waits up to 5 seconds for their replies, bounded by `shutdown_timeout`. See
+[WebSockets graceful shutdown](/docs/router/subscriptions/websockets#graceful-shutdown).
+
 ```yaml title="router.config.yaml"
 http:
   shutdown_timeout: 90s
