@@ -56,6 +56,46 @@ export const jsonConfig = {
       redirect: 'https://fets.dev',
       preservePath: true,
     },
+    // GraphQL Mesh docs live on graphql-mesh.dev. Keep Guild menu presence via
+    // link-out; this mapping stops duplicate /graphql/mesh pages on the-guild.dev.
+    // More-specific Mesh paths must be listed before the /graphql/mesh prefix
+    // match (Object.keys().find returns the first prefix match).
+    '/graphql/mesh/v1/configuration': {
+      redirect: 'https://graphql-mesh.dev/v1/getting-started',
+    },
+    '/graphql/mesh/v1/serve': {
+      redirect: 'https://the-guild.dev/graphql/hive/docs/gateway',
+      // Keep /v1/serve/<page> on the Gateway docs path (Pages splat already does).
+      preservePath: true,
+    },
+    // Old directive-import URLs (`@link(url: ".../mesh/spec/v1.0")`) never had a
+    // page on graphql-mesh.dev. Send the whole family to the spec site.
+    '/graphql/mesh/spec': {
+      redirect: 'https://specs.graphql-mesh.dev',
+    },
+    // Old Mesh docs path. The live page is /docs/guides/persisted-operations.
+    '/graphql/mesh/docs/features/persisted-operations': {
+      redirect: 'https://graphql-mesh.dev/docs/guides/persisted-operations',
+    },
+    // Live Guild Mesh partners URL already lands on the Hive partners page.
+    '/graphql/mesh/partners': {
+      redirect: 'https://the-guild.dev/graphql/hive/partners',
+    },
+    // Changelogs live on graphql-mesh.dev/changelogs/* — preservePath on
+    // /graphql/mesh sends /graphql/mesh/changelogs/<pkg> there (no home soft-404).
+    '/graphql/mesh': {
+      redirect: 'https://graphql-mesh.dev',
+      preservePath: true,
+    },
+    '/mesh': {
+      redirect: 'https://graphql-mesh.dev',
+    },
+    '/api/mesh': {
+      redirect: 'https://graphql-mesh.dev',
+    },
+    '/graphql/mesh-2': {
+      redirect: 'https://graphql-mesh.dev',
+    },
     '/heltin': {
       rewrite: 'heltin.pages.dev',
       crisp: {

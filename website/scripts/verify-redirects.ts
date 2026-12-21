@@ -73,7 +73,7 @@ const dynamicSources = rules
 const productSitemaps = (await loadProducts()).map(
   product => `/graphql/${product.slug}/sitemap.xml`,
 );
-for (const pathname of readSitemapPaths([...productSitemaps, '/graphql/mesh/sitemap.xml'])) {
+for (const pathname of readSitemapPaths(productSitemaps)) {
   if (sources.has(pathname)) failures.push(`sitemap lists ${pathname}, which is a redirect source`);
   const shadow = dynamicSources.find(({ pattern }) => pattern.test(pathname));
   if (shadow)
