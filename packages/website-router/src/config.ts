@@ -81,6 +81,34 @@ export const jsonConfig = {
     '/graphql/mesh/partners': {
       redirect: 'https://the-guild.dev/graphql/hive/partners',
     },
+    // Changelogs graphql-mesh.dev renamed: keeping the path would 404 there.
+    '/graphql/mesh/changelogs/loaders/grpc': {
+      redirect: 'https://graphql-mesh.dev/changelogs/omnigraph/grpc',
+    },
+    '/graphql/mesh/changelogs/loaders/mysql': {
+      redirect: 'https://graphql-mesh.dev/changelogs/omnigraph/mysql',
+    },
+    '/graphql/mesh/changelogs/loaders/sqlite': {
+      redirect: 'https://graphql-mesh.dev/changelogs/sqlite',
+    },
+    '/graphql/mesh/changelogs/transports/grpc': {
+      redirect: 'https://graphql-mesh.dev/changelogs/transport-grpc',
+    },
+    '/graphql/mesh/changelogs/transports/mysql': {
+      redirect: 'https://graphql-mesh.dev/changelogs/transport-mysql',
+    },
+    '/graphql/mesh/changelogs/transports/odata': {
+      redirect: 'https://graphql-mesh.dev/changelogs/transport-odata',
+    },
+    '/graphql/mesh/changelogs/transports/rest': {
+      redirect: 'https://graphql-mesh.dev/changelogs/transport-rest',
+    },
+    '/graphql/mesh/changelogs/transports/soap': {
+      redirect: 'https://graphql-mesh.dev/changelogs/transport-soap',
+    },
+    '/graphql/mesh/changelogs/transports/sqlite': {
+      redirect: 'https://graphql-mesh.dev/changelogs/transport-sqlite',
+    },
     // Changelogs live on graphql-mesh.dev/changelogs/* — preservePath on
     // /graphql/mesh sends /graphql/mesh/changelogs/<pkg> there (no home soft-404).
     '/graphql/mesh': {
