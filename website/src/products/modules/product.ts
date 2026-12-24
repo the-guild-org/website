@@ -5,6 +5,7 @@ import type { ProductDefinition } from '../define';
 export default {
   slug: 'modules',
   name: 'GraphQL Modules',
+  title: 'GraphQL Modules: Build Modular GraphQL Servers',
   shortName: 'Modules',
   description: 'Enterprise-grade tooling for modular GraphQL servers.',
   repo: 'graphql-hive/graphql-modules',

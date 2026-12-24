@@ -21,6 +21,11 @@ interface Props {
   canonical?: string;
   currentPath: string;
   description?: string;
+  /**
+   * Search and social description when there is no `description`, such as the
+   * page's first paragraph. Unlike `description`, it is not shown on the page.
+   */
+  metaDescription?: string;
   /** Mount-relative base of the docs tree; other products pass theirs. */
   docsBase?: string;
   /** Label of the breadcrumb root (the docsBase link); defaults to "Docs". */
@@ -53,6 +58,7 @@ const {
   headings,
   longPage,
   markdownUrl,
+  metaDescription,
   navItems,
   navTree,
   searchBase = basePath,
@@ -106,7 +112,7 @@ const articleJsonLd = JSON.stringify({
   '@context': 'https://schema.org',
   '@type': ['Article', 'TechArticle'],
   headline: title,
-  description: description ?? title,
+  description: description ?? metaDescription ?? title,
   // Last change to the page's source (this repo's git history, or the fetched
   // product repo's). No datePublished: most docs moved here from other repos,
   // so a first commit here would be the migration, not when they were written.
@@ -139,7 +145,7 @@ const titleId = title.replaceAll(/[\s.,]+/g, '-').toLowerCase();
     <BaseHead
       breadcrumbs={jsonLdBreadcrumbs}
       canonical={canonical}
-      description={description ?? title}
+      description={description ?? metaDescription ?? title}
       imageAlt={title}
       site={site}
       title={pageTitle}

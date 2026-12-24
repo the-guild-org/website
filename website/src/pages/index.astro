@@ -30,6 +30,16 @@ const organizationJsonLd = JSON.stringify({
   ],
 });
 
+// Google's preferred source for the site name it prints next to every result,
+// read on the home page only. Without it Google made up "The Guild: GraphQL".
+const websiteJsonLd = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: 'The Guild',
+  alternateName: ['the-guild.dev'],
+  url: 'https://the-guild.dev/',
+});
+
 const stellateAcquisitionHref = '/graphql/hive/blog/stellate-acquisition';
 const grafbaseAcquisitionHref = '/graphql/hive/blog/acquired-grafbase';
 const benchmarksHref = 'https://the-guild.dev/graphql/hive/federation-gateway-performance';
@@ -179,6 +189,7 @@ const stellateCaseStudies = [
   description="Open-source GraphQL infrastructure for enterprises, built and maintained by The Guild."
 >
   <script is:inline slot="head" type="application/ld+json" set:html={organizationJsonLd}></script>
+  <script is:inline slot="head" type="application/ld+json" set:html={websiteJsonLd}></script>
   <SiteHeader logoHref="#top">
     <nav class="hidden flex-wrap gap-5 text-[var(--muted)] lg:flex" aria-label="Main navigation">
       {[
@@ -688,7 +699,7 @@ const stellateCaseStudies = [
           <Cell
             title="Audited, continuously"
             evidence="learn more ↗"
-            evidenceHref="https://security.graphql-hive.com"
+            evidenceHref="https://security.the-guild.dev/"
           >
             <div
               slot="metric"

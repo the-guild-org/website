@@ -25,6 +25,8 @@ interface Props {
   image?: string;
   headings: TocHeading[];
   mobileImage?: string;
+  /** Shorter <title> for a headline too long for a search result. */
+  seoTitle?: string;
   socialImage?: string;
   tags: string[];
   title: string;
@@ -40,13 +42,15 @@ const {
   image,
   headings,
   mobileImage,
+  seoTitle,
   socialImage,
   tags,
   title,
 } = Astro.props;
 const tableOfContents = filterToc(headings);
 // Titles that carry their own "|" branding are kept as-is, like the old site.
-const pageTitle = title.includes('|') ? title : `${title} | Hive`;
+const headTitle = seoTitle ?? title;
+const pageTitle = headTitle.includes('|') ? headTitle : `${headTitle} | Hive`;
 // Article structured data, as the root blog has: without it search engines
 // and AI search tools only see a BreadcrumbList for every Hive post.
 const pageUrl = new URL(Astro.url.pathname.replace(/\.html$/, ''), SITE_ORIGIN).href;

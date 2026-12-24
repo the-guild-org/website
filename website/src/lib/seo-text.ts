@@ -40,3 +40,53 @@ export function searchDescription(description: string, max = DESCRIPTION_MAX): s
   const words = head.slice(0, space > 0 ? space : max - 1).replace(/[\s,;:–—-]+$/, '');
   return `${words}…`;
 }
+
+/**
+ * The first prose paragraph of a Markdown or MDX body as plain text, for
+ * pages whose frontmatter has no description. Skips imports, code, headings,
+ * lists, tables, quotes, callouts and other JSX blocks, and paragraphs too
+ * short to describe anything or that only lead into a list or code ("…as
+ * follows:").
+ */
+export function leadParagraph(markdown: string, minLength = 40): string | undefined {
+  const blocks = markdown
+    .replace(/\r\n?/g, '\n')
+    .replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '\n')
+    .replace(/<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/g, '')
+    // A callout is an aside ("Check out the official example"), not a summary.
+    .replace(/<Callout\b[^>]*>[\s\S]*?<\/Callout>/g, '\n\n')
+    .split(/\n\s*\n/);
+  for (const block of blocks) {
+    const first = block.trimStart();
+    if (!first || /^(import|export)\s|^[#<>|{!:*+-]|^\d+[.)]\s|^\[[^\]]*\]:/.test(first)) continue;
+    const text = first
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]*)\]\[[^\]]*\]/g, '$1')
+      .replace(/<[^>]+>/g, '')
+      .replace(/(\*\*|__)(.+?)\1/g, '$2')
+      .replace(/(?<![\w*])[*_](?=\S)(.+?)(?<=\S)[*_](?![\w*])/g, '$1')
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/\\([\\`*_{}[\]()#+\-.!])/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (text.length < minLength || text.endsWith(':')) continue;
+    return text;
+  }
+  return undefined;
+}
+
+/**
+ * leadParagraph for reference pages, which often open with a bare definition
+ * ("A local time string…"): puts the page's title in front of it, so the
+ * description says what is defined and sibling pages don't share one. A title
+ * that only comes up past the length limit is cut off, so it doesn't count.
+ */
+export function leadDefinition(title: string, markdown: string): string | undefined {
+  const lead = leadParagraph(markdown);
+  return lead &&
+    /^(?:An?|The) /.test(lead) &&
+    !lead.slice(0, DESCRIPTION_MAX).toLowerCase().includes(title.toLowerCase())
+    ? `${title}: ${lead}`
+    : lead;
+}

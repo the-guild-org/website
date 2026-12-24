@@ -14,20 +14,38 @@ import Tweet from '../../components/mdx/Tweet.astro';
 import Video from '../../components/mdx/Video.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import Layout from '../../layouts/Layout.astro';
+import { articleDateModified, gitDates } from '../../lib/git-dates';
 
 const FileTree = Object.assign(FileTreeBase, { Folder: FileTreeFolder, File: FileTreeFile });
 
 export async function getStaticPaths() {
-  const posts = await getCollection('blog');
-  return posts.map(post => ({ params: { id: post.id }, props: { post } }));
+  const posts = (await getCollection('blog')).sort(
+    (a, b) => b.data.date.valueOf() - a.data.date.valueOf(),
+  );
+  return posts.map((post, index) => ({
+    params: { id: post.id },
+    props: { post, newer: posts[index - 1], older: posts[index + 1] },
+  }));
 }
 
-const { post } = Astro.props;
+const { post, newer, older } = Astro.props;
+// Without these a post's only internal link is the one on the blog index.
+const neighbours = [
+  { label: 'newer', post: newer },
+  { label: 'older', post: older },
+].flatMap(({ label, post }) => (post ? [{ label, post }] : []));
 const { Content } = await render(post);
 
 const authors = post.data.authors.map(id => AUTHORS[id]).filter(Boolean);
 const formatDate = (date: Date) =>
   date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+
+const dateModified =
+  post.data.updateDate?.toISOString() ??
+  articleDateModified(
+    post.filePath ? gitDates(post.filePath) : undefined,
+    post.data.date.toISOString(),
+  );
 
 const postJsonLd = JSON.stringify({
   '@context': 'https://schema.org',
@@ -35,7 +53,7 @@ const postJsonLd = JSON.stringify({
   headline: post.data.title,
   description: post.data.description,
   datePublished: post.data.date.toISOString(),
-  ...(post.data.updateDate && { dateModified: post.data.updateDate.toISOString() }),
+  ...(dateModified && { dateModified }),
   author: authors.map(author => ({ '@type': 'Person', name: author.name })),
   publisher: { '@type': 'Organization', name: 'The Guild', url: 'https://the-guild.dev/' },
   mainEntityOfPage: `https://the-guild.dev/blog/${post.id}`,
@@ -91,6 +109,16 @@ const postJsonLd = JSON.stringify({
       </div>
 
       <div class="mt-14 border-t border-[var(--line)] pt-6">
+        <nav aria-label="More posts" class="mb-6 grid gap-6 sm:grid-cols-2">
+          {neighbours.map(({ label, post }) => (
+            <a class="group font-mono text-sm" href={`/blog/${post.id}`}>
+              <span class="block text-[var(--muted)]">{label}</span>
+              <span class="mt-1 block font-semibold text-[var(--strong)] group-hover:underline">
+                {post.data.title}
+              </span>
+            </a>
+          ))}
+        </nav>
         <CommandLink href="/blog">back to all posts</CommandLink>
       </div>
     </article>
