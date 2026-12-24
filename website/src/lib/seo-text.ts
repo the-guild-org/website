@@ -58,8 +58,17 @@ export function leadParagraph(markdown: string, minLength = 40): string | undefi
     .split(/\n\s*\n/);
   for (const block of blocks) {
     const first = block.trimStart();
-    if (!first || /^(import|export)\s|^[#<>|{!:*+-]|^\d+[.)]\s|^\[[^\]]*\]:/.test(first)) continue;
+    if (
+      !first ||
+      /^(import|export)\s|^[#<>|{!:]|^[*+-]\s|^([*_-])(\s*\2){2,}\s*$|^\d+[.)]\s|^\[[^\]]*\]:/.test(
+        first,
+      )
+    )
+      continue;
     const text = first
+      // Joins the lines first (a trailing backslash is a hard break), so
+      // emphasis that wraps onto the next line is stripped too.
+      .replace(/\\?\n\s*/g, ' ')
       .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
       .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/\[([^\]]*)\]\[[^\]]*\]/g, '$1')

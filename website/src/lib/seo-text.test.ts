@@ -94,6 +94,30 @@ describe('leadParagraph', () => {
     );
   });
 
+  it('keeps a paragraph that starts with emphasis, unlike a list or a rule', () => {
+    const body = [
+      '* a list item that is long enough to count as a paragraph',
+      '',
+      '***',
+      '',
+      '**Metric Alerts** notify you when the latency of your operations changes.',
+    ].join('\n');
+    expect(leadParagraph(body)).toBe(
+      'Metric Alerts notify you when the latency of your operations changes.',
+    );
+  });
+
+  it('strips emphasis and hard breaks that span lines', () => {
+    const body = [
+      'Prevents returning field suggestions and **leaking your',
+      'schema** to unauthorized actors.\\',
+      'Enabled by default.',
+    ].join('\n');
+    expect(leadParagraph(body)).toBe(
+      'Prevents returning field suggestions and leaking your schema to unauthorized actors. Enabled by default.',
+    );
+  });
+
   it('skips prose inside a callout', () => {
     const body = [
       '<Callout type="info">',
