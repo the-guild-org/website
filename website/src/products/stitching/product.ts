@@ -5,6 +5,7 @@ import type { ProductDefinition } from '../define';
 export default {
   slug: 'stitching',
   name: 'Schema Stitching',
+  title: 'Schema Stitching: Combine GraphQL Schemas into One API',
   shortName: 'Stitching',
   description: 'Combine multiple GraphQL schemas into one gateway API.',
   repo: 'ardatan/schema-stitching',

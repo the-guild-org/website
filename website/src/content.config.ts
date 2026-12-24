@@ -57,6 +57,9 @@ const hiveAuthor = z.union([
 // String dates must be ISO days — the product-updates page sorts them
 // lexically and parses them with `new Date(`${date}T00:00:00Z`)`.
 const hiveDate = z.union([z.date(), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]);
+// The page's <title> when the headline is too long for a search result. The
+// headline on the page, the feeds and the structured data keep `title`.
+const hiveSeoTitle = z.string().max(63, 'leaves no room for " | Hive" in 70 characters').optional();
 
 const docs = defineCollection({
   loader: glob({
@@ -79,6 +82,7 @@ const productUpdates = defineCollection({
   }),
   schema: z.looseObject({
     title: z.string(),
+    seoTitle: hiveSeoTitle,
     description: z.string(),
     date: hiveDate,
     authors: z.array(hiveAuthor),
@@ -110,6 +114,7 @@ const hiveBlog = defineCollection({
   }),
   schema: z.looseObject({
     title: z.string(),
+    seoTitle: hiveSeoTitle,
     description: z.string().optional(),
     date: hiveDate,
     authors: z.union([z.string(), z.array(hiveAuthor)]),

@@ -19,15 +19,18 @@ interface Props {
   dateModified?: string;
   description: string;
   headings: TocHeading[];
+  /** Shorter <title> for a headline too long for a search result. */
+  seoTitle?: string;
   title: string;
 }
 
-const { authors, canonical, date, dateModified, description, headings, title } = Astro.props;
+const { authors, canonical, date, dateModified, description, headings, seoTitle, title } =
+  Astro.props;
 const authorIds = authors.map(author =>
   typeof author === 'string' ? author : resolveAuthor(author).name,
 );
 const tableOfContents = filterToc(headings, 2, 3);
-const pageTitle = `${title} | Hive`;
+const pageTitle = `${seoTitle ?? title} | Hive`;
 const titleId = title.replaceAll(/[\s.,]+/g, '-').toLowerCase();
 // Article structured data, as the Hive blog posts have: without it search
 // engines and AI search tools only see a BreadcrumbList for every update.

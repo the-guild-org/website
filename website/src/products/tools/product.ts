@@ -5,6 +5,7 @@ import type { ProductDefinition } from '../define';
 export default {
   slug: 'tools',
   name: 'GraphQL Tools',
+  title: 'GraphQL Tools: Build GraphQL Schemas in JavaScript',
   shortName: 'Tools',
   description: 'A set of utilities for faster GraphQL development.',
   repo: 'ardatan/graphql-tools',

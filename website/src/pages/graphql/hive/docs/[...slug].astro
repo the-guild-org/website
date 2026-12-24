@@ -11,6 +11,7 @@ import DocsLayout from '~hive/layouts/DocsLayout.astro';
 import { getDocsSlug, getHeadingHtmlBySlug } from '~hive/lib/docs-markdown';
 import { getDocsNav } from '~hive/lib/docs-nav';
 import { getCollection, render, type CollectionEntry } from 'astro:content';
+import { leadParagraph } from '../../../../lib/seo-text';
 
 type DocsEntry = CollectionEntry<'docs'>;
 
@@ -54,6 +55,7 @@ const { items: navItems, tree: navTree } = await getDocsNav();
   }
   currentPath={currentPath}
   description={data.description}
+  metaDescription={leadParagraph(entry.body ?? '')}
   githubUrl={githubUrl}
   headings={headings}
   markdownUrl={`${currentPath}.md`}

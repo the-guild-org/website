@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { searchDescription, searchTitle } from './seo-text';
+import { leadDefinition, leadParagraph, searchDescription, searchTitle } from './seo-text';
 
 describe('searchTitle', () => {
   it('keeps a title that fits', () => {
@@ -53,5 +53,83 @@ describe('searchDescription', () => {
 
   it('collapses whitespace', () => {
     expect(searchDescription('one\n  two')).toBe('one two');
+  });
+});
+
+describe('leadParagraph', () => {
+  it('returns the first paragraph as plain text', () => {
+    const body = [
+      'import { Callout } from "x";',
+      '',
+      'The `jwt` configuration lets you add **JWT-based** authentication to your',
+      'GraphQL endpoint. See [the guide](/docs/jwt) and _more_.',
+      '',
+      'Second paragraph.',
+    ].join('\n');
+    expect(leadParagraph(body)).toBe(
+      'The jwt configuration lets you add JWT-based authentication to your GraphQL endpoint. See the guide and more.',
+    );
+  });
+
+  it('skips headings, code, lists, callouts and lead-ins', () => {
+    const body = [
+      '## Install',
+      '',
+      '```sh',
+      'npm install graphql-yoga with a long enough line to count as prose',
+      '```',
+      '',
+      '<Callout>Note: this is a callout that is long enough to count.</Callout>',
+      '',
+      '- a list item that is long enough to be mistaken for a paragraph',
+      '',
+      'Short line.',
+      '',
+      'You can configure the plugin with the following options:',
+      '',
+      'Yoga ships with a response cache plugin that reduces server load.',
+    ].join('\n');
+    expect(leadParagraph(body)).toBe(
+      'Yoga ships with a response cache plugin that reduces server load.',
+    );
+  });
+
+  it('skips prose inside a callout', () => {
+    const body = [
+      '<Callout type="info">',
+      '',
+      'Check out [the official examples](https://github.com/x) for ESLint Flat Config.',
+      '',
+      '</Callout>',
+      '',
+      'Lint the GraphQL documents embedded in your Svelte components.',
+    ].join('\n');
+    expect(leadParagraph(body)).toBe(
+      'Lint the GraphQL documents embedded in your Svelte components.',
+    );
+  });
+
+  it('returns undefined when there is no prose', () => {
+    expect(leadParagraph('# Title\n\n```ts\nconst a = 1;\n```\n')).toBeUndefined();
+  });
+});
+
+describe('leadDefinition', () => {
+  it('names what a bare definition defines', () => {
+    expect(leadDefinition('LocalTime', 'A local time string with no associated timezone.')).toBe(
+      'LocalTime: A local time string with no associated timezone.',
+    );
+  });
+
+  it('names it when the paragraph only does so past the length limit', () => {
+    const lead = `A local time string ${'with a long format '.repeat(9)}like LocalEndTime.`;
+    expect(leadDefinition('LocalEndTime', lead)).toBe(`LocalEndTime: ${lead}`);
+  });
+
+  it('leaves a paragraph that is not a bare definition, or names it already', () => {
+    const named = 'The LocalTime scalar is a time string with no timezone.';
+    expect(leadDefinition('LocalTime', named)).toBe(named);
+    const prose = 'GraphQL Scalars provides mock implementations out of the box.';
+    expect(leadDefinition('Using Mocks', prose)).toBe(prose);
   });
 });

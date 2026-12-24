@@ -19,6 +19,7 @@ import TabsBase from '~hive/components/mdx/Tabs.astro';
 import { getHeadingHtmlBySlug } from '~hive/lib/docs-markdown';
 import { getCollection, render } from 'astro:content';
 import type { DocsNav } from '../../docs/nav';
+import { leadParagraph } from '../../lib/seo-text';
 import YogaDocsLayout from '../layouts/YogaDocsLayout.astro';
 import { withBase, YOGA_SITE_URL } from '../lib/base-path';
 import { CURRENT_VERSION, LEGACY_VERSIONS, YOGA_REPO_URL, type LegacyVersion } from '../lib/site';
@@ -76,7 +77,9 @@ const baseTitle =
   data.title ?? data.sidebarTitle ?? (sectionId.split('/').at(-1) ?? sectionId).replace(/-/g, ' ');
 const description = legacyVersion
   ? `GraphQL Yoga ${legacyVersion} documentation (superseded by ${CURRENT_VERSION}): ${data.description || baseTitle}`
-  : data.description || `${baseTitle} — GraphQL Yoga documentation.`;
+  : data.description || undefined;
+const metaDescription =
+  leadParagraph(entry.body ?? '') ?? `${baseTitle} — GraphQL Yoga documentation.`;
 // An older major's page that still exists in the current docs is a near
 // copy of it: canonicalise to the current page so Google consolidates on it
 // instead of choosing the old major. Pages only the old major has keep their own.
@@ -100,6 +103,7 @@ const migrationHref = legacyVersion
   canonical={canonical}
   currentPath={currentPath}
   description={description}
+  metaDescription={metaDescription}
   docsBase={docsBase}
   githubUrl={`${YOGA_REPO_URL}/blob/main/${githubPath}`}
   headings={headings}
