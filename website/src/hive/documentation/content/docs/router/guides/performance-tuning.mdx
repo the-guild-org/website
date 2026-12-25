@@ -254,8 +254,17 @@ Two requests are considered identical when the following all match:
 - The supergraph selected to serve the request
 - Any [custom partition](/docs/router/customizations/plugin-system/hooks#add-a-custom-dedupe-partition) set by a plugin
 
-The key doesn't include who the client is. Keep the header carrying a JWT in the key if the response
-depends on it. If a plugin authenticates clients in another way, add a custom partition for them.
+The key doesn't include who the client is or what it may read. If responses depend on that, clients
+that match on everything above can get each other's responses. Keep them apart:
+
+- With JWTs, keep the header or cookie carrying the token in the key.
+- With a plugin that authenticates clients, add a
+  [custom partition](/docs/router/customizations/plugin-system/hooks#add-a-custom-dedupe-partition)
+  with a hash of the user or the scopes.
+- With a coprocessor that authenticates clients, keep the header it reads in the key, or set a header
+  that identifies the client at the
+  [`graphql.request`](/docs/router/customizations/coprocessors/stages-and-protocol#graphqlrequest)
+  stage.
 
 #### Header policy
 
