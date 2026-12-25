@@ -1427,8 +1427,11 @@ connection and check `payload.is_subscription` rather than the operation kind in
   directly. The router runs earlier plugins' `on_end` callbacks on that answer, resolves the rest
   of the plan, sends one event and completes. The answer's errors are
   [masked](/docs/router/security/error-masking) like subgraph errors, so by default clients see
-  the error code but not your message. The HTTP status you pass to `end_with_graphql_error` isn't
-  used. For a stream from an executor, `on_end` doesn't run.
+  the error code but not your message. For a stream from an executor, `on_end` doesn't run.
+- To refuse a subscription, answer with a status. For WebSocket clients, `401`, `403`, `408`, `429`
+  and `5xx` [close the connection](/docs/router/subscriptions/websockets#close_on_retryable_error) by
+  default instead of sending the event, like when the subgraph refuses. SSE and multipart clients
+  always get the event.
 - The hook doesn't run for the fetches that resolve each event or a plugin's answer. For example,
   a header you add to the subscription request won't apply to those fetches.
 - If a WebSocket client [cancels the operation](/docs/router/subscriptions/websockets#cancelling-operations)
@@ -1445,7 +1448,7 @@ disable reuse for that subgraph.
 With [inbound deduplication](/docs/router/guides/performance-tuning#inbound-deduplication), the
 router runs the hook only for the first client. Matching clients share its headers and executor.
 If that client cancels during setup, a waiting client takes over and the hook runs again.
-If the hook answers directly, every client that joined during setup receives the answer once.
+If the hook answers directly, every client that joined during setup shares that answer.
 Later requests run the hook again. [Partition deduplication](#add-a-custom-dedupe-partition)
 before this hook if clients shouldn't share a subscription.
 
