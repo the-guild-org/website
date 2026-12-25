@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { articleDateModified, CONTENT_LINE } from './git-dates';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { articleDateModified, CONTENT_LINE, gitDates } from './git-dates';
 
 describe('articleDateModified', () => {
   it('uses the published date when the file has no history', () => {
@@ -46,5 +50,47 @@ describe('CONTENT_LINE', () => {
     for (const text of ['title: A', 'searchable: true', 'see the docs', 'seo: x', '  a', '']) {
       expect(line.test(`${text}\n`)).toBe(true);
     }
+  });
+});
+
+describe('gitDates', () => {
+  const cwd = process.cwd();
+  afterEach(() => process.chdir(cwd));
+
+  /** Enters a new repository in the OS temp directory with one commit per version of post.mdx. */
+  function enterRepo(versions: [day: string, text: string][]) {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'git-dates-')));
+    execFileSync('git', ['init', '-q', '-b', 'main', '--template=', dir]);
+    // fast-import needs no git identity and runs no hooks or signing.
+    const input = versions.map(([day, text]) =>
+      [
+        'commit refs/heads/main',
+        `committer Test <test@example.com> ${Date.parse(`${day}T12:00:00Z`) / 1000} +0000`,
+        'data 4',
+        'edit',
+        'M 100644 inline post.mdx',
+        `data ${Buffer.byteLength(text)}`,
+        `${text}\n`,
+      ].join('\n'),
+    );
+    execFileSync('git', ['fast-import', '--quiet'], { cwd: dir, input: input.join('') });
+    process.chdir(dir);
+  }
+
+  it('counts an edit that only removes the blank line between two paragraphs', () => {
+    enterRepo([
+      ['2026-09-03', 'title: A\n\nOne\n\nTwo\n'],
+      ['2026-09-12', 'title: A\n\nOne\nTwo\n'],
+    ]);
+    expect(articleDateModified(gitDates('post.mdx'), '2021-01-14')).toBe('2026-09-12');
+  });
+
+  it('does not count an edit that only sets seoTitle', () => {
+    enterRepo([
+      ['2026-09-03', 'title: A\n\nOne\n\nTwo\n'],
+      ['2026-09-12', 'title: A\nseoTitle: B\n\nOne\n\nTwo\n'],
+    ]);
+    expect(gitDates('post.mdx')?.commits).toBe(1);
+    expect(articleDateModified(gitDates('post.mdx'), '2021-01-14')).toBe('2021-01-14');
   });
 });
