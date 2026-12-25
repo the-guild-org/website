@@ -208,7 +208,9 @@ See [Inbound Deduplication](/docs/router/guides/performance-tuning#inbound-dedup
 
 A subscription remains pinned to the supergraph selected when it started. When that supergraph
 retires, the subscription [ends with an error](#subscription-errors) (`SUBSCRIPTION_SCHEMA_RELOAD`).
-Clients should reconnect and resubscribe.
+For WebSocket clients, the router closes the connection with `4503` by default, so clients like
+[`graphql-ws`](/docs/router/subscriptions/websockets#close_on_retryable_error) reconnect and
+resubscribe on their own. Other clients should resubscribe when they get the error.
 
 Reloading a configured supergraph retires only its previous configured generation. A
 plugin-selected supergraph retires when the plugin drops its final owning `Arc<Supergraph>`.
