@@ -27,6 +27,8 @@ interface Props {
   /** Ancestor breadcrumbs for the JSON-LD trail; the page itself is appended. */
   breadcrumbs?: Breadcrumb[];
   canonical?: string;
+  /** The page's name in the breadcrumb trail, when `title` is a shortened one. */
+  crumbName?: string;
   description: string;
   image?: ImageMetadata | string;
   imageAlt?: string;
@@ -43,12 +45,13 @@ const TWITTER_ACCOUNT = '@TheGuildDev';
 const {
   breadcrumbs = [],
   canonical,
+  title,
+  crumbName = title,
   description,
   image = defaultImage,
   imageAlt = 'GraphQL Hive',
   robots,
   site = { mountPath: basePath, name: 'Hive', url: SITE_URL },
-  title,
   type = 'website',
 } = Astro.props;
 
@@ -78,7 +81,8 @@ const imageHeight = typeof image === 'string' ? undefined : image.height;
 
 // BreadcrumbList structured data, mirroring the old site: provided ancestors
 // followed by the page itself (the bare site root is named after the site).
-const pageCrumbName = currentPath === '' ? SITE_NAME : (title.split('|')[0] ?? title).trim();
+const pageCrumbName =
+  currentPath === '' ? SITE_NAME : (crumbName.split('|')[0] ?? crumbName).trim();
 const breadcrumbJsonLd = JSON.stringify({
   '@context': 'https://schema.org',
   '@type': 'BreadcrumbList',
