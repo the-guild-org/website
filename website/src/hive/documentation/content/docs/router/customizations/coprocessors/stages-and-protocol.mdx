@@ -170,7 +170,7 @@ Runs when the inbound HTTP request enters Hive Router.
 Use this stage for early traffic checks such as auth header checks and fast request rejection.
 
 For [WebSocket](/docs/router/subscriptions/websockets) connections, this stage runs once on the HTTP upgrade request.
-The request context is shared by all operations on that connection, so context entries set by this stage on the upgrade request are visible to the per-operation stages (`graphql.request`, `graphql.analysis` and `graphql.response`) of every operation on the connection.
+Every operation on that connection starts with a copy of the request context this stage sets. The per-operation stages (`graphql.request`, `graphql.analysis` and `graphql.response`) can read it, and what they write stays with their operation.
 Headers listed in [`websocket.headers.upgrade`](/docs/router/subscriptions/websockets#headersupgrade) are read after this stage ran, so it can set or normalize them.
 
 Available properties in `include`:
@@ -270,8 +270,11 @@ The `include.context` property supports three forms:
 
 | Property                           | Description                                                                       |
 | ---------------------------------- | --------------------------------------------------------------------------------- |
-| `hive::authentication::jwt_scopes` | Scopes extracted from the current authenticated user's JWT.                       |
+| `hive::authentication::jwt_scopes` | Scopes of the authenticated user, from the JWT, a plugin or a coprocessor.        |
 | `hive::authentication::jwt_status` | Authentication status. If `true`, the request has been verified as authenticated. |
+
+A coprocessor can authenticate a request by setting both at the `router.request`, `graphql.request` or
+`graphql.analysis` stage.
 
 ### Authorization
 

@@ -36,6 +36,10 @@ When a request arrives, the router validates the JWT token and extracts scopes f
 (in the `scope` claim, falling back to `scopes`). It then checks the authorization directives in
 your schema against these extracted scopes to determine if the query should proceed or fail.
 
+A plugin or coprocessor can also authenticate the request, for example
+[when a WebSocket connection opens](/docs/router/customizations/plugin-system/hooks#on_websocket_connection_init).
+Its scopes then replace the ones from the JWT.
+
 <Callout type="info">
   Identity providers that grant authorization data under a different claim name
   (like Microsoft Entra ID's `roles` claim) can be supported by setting

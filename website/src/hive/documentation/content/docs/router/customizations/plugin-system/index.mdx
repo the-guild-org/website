@@ -121,6 +121,7 @@ returning different types from the hook function.
 As a plugin developer, you can hook into the router execution flow in the following areas:
 
 - HTTP request handling
+- [WebSocket connection initialization](/docs/router/customizations/plugin-system/hooks#on_websocket_connection_init)
 - GraphQL operation lookup and extraction from the HTTP request
 - GraphQL operation parsing
 - GraphQL operation validation
@@ -219,10 +220,16 @@ impl RouterPlugin for ContextDataPlugin {
 The `payload.context` API is simple:
 
 - `insert<T>(&self, data: T)` - Inserts data of type `T` into the context.
-- `get_ref<T>(&self) -> Option<&T>` - Retrieves a reference to the data of type `T` from the
-  context.
-- `get_mut<T>(&mut self) -> Option<&mut T>` - Retrieves a mutable reference to the data of type `T`
-  from the context.
+- `get_ref<T>(&self)` - Returns an optional guard that gives read access to the data of type `T`.
+- `get_mut<T>(&self)` - Returns an optional guard that gives write access to the data of type `T`.
+
+Drop a guard before you write to the context again.
+
+On a WebSocket connection, each operation has its own context. `get_ref` also finds what
+`on_http_request` stored for the upgrade request and what
+[`on_websocket_connection_init`](/docs/router/customizations/plugin-system/hooks#on_websocket_connection_init)
+stored. `get_mut` only finds what the operation itself inserted. Inserting a type the connection already
+stored hides the connection's value for that operation, other operations still see it.
 
 ## A Simple Plugin Example
 

@@ -192,9 +192,8 @@ just a single request regardless of how many clients are waiting.
 
 #### Subscriptions
 
-When multiple clients subscribe to the same operation with the same variables, the router opens
-exactly one upstream subgraph connection. Events from that upstream are broadcast to all connected
-clients via a shared channel.
+When clients subscribe with the same [deduplication key](#deduplication-key), the router starts
+one subscription to the subgraph and broadcasts its events to those clients.
 
 This is fundamentally different from query deduplication because subscriptions are long-lived
 streams. The upstream connection stays open as long as at least one client is subscribed. When
@@ -253,6 +252,21 @@ Two requests are considered identical when the following all match:
 - Schema checksum (prevents sharing across schema reload transitions)
 - Selected request headers (controlled by the `headers` policy below)
 - The supergraph selected to serve the request
+- Any [custom partition](/docs/router/customizations/plugin-system/hooks#add-a-custom-dedupe-partition) set by a plugin
+
+The key doesn't include who the client is or what it may read, and the router checks permissions only
+after it has matched the requests. Clients that match on everything above can get each other's
+responses, including fields only one of them may read. If responses depend on the client, keep them
+apart:
+
+- With JWTs, keep the header or cookie carrying the token in the key.
+- With a plugin that authenticates clients, add a
+  [custom partition](/docs/router/customizations/plugin-system/hooks#add-a-custom-dedupe-partition)
+  with a hash of the user or the scopes.
+- With a coprocessor that authenticates clients, keep the header it reads in the key, or set a header
+  that identifies the client at the
+  [`graphql.request`](/docs/router/customizations/coprocessors/stages-and-protocol#graphqlrequest)
+  stage and include it in the key. A coprocessor can't add a custom partition.
 
 #### Header policy
 

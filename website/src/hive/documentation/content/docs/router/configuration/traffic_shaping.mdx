@@ -94,9 +94,9 @@ itself (i.e. how it handles incoming client requests).
 
 Configures inbound in-flight request deduplication. When enabled, identical concurrent
 incoming GraphQL `query` requests are coalesced into a single execution, with the result shared
-among all waiting clients. Subscriptions are also deduplicated: N clients subscribing to the same
-operation with the same variables result in exactly one upstream subgraph connection, with events
-fanned out to all connected clients via a broadcast channel.
+among all waiting clients. Subscriptions with the same
+[deduplication key](/docs/router/guides/performance-tuning#deduplication-key) share one upstream
+subscription.
 
 This is distinct from the outbound `dedupe_enabled`, which deduplicates the requests the router
 sends to subgraphs.
@@ -996,7 +996,7 @@ for `connection_ack` and can expire first.
 
 This is separate from
 [`websocket.connection_init_timeout`](/docs/router/subscriptions/websockets#connection_init_timeout),
-which limits how long clients of the router have to send their own `connection_init`.
+which covers the client's `connection_init` and the plugins that handle it.
 
 #### Connection fingerprint
 
