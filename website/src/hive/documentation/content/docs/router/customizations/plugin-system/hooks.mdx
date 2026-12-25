@@ -317,9 +317,9 @@ without falling back to the configured supergraph. This prevents a request selec
 from silently executing against another.
 
 Dropping the plugin's final owning `Arc<Supergraph>` retires that variant. Existing ordinary
-requests finish from their pinned snapshot, while active subscriptions close with
-`SUBSCRIPTION_SCHEMA_RELOAD`. Retain reusable variants in plugin state for as long as new requests
-may select them.
+requests finish from their pinned snapshot, while
+[active subscriptions end](/docs/router/subscriptions#supergraph-retirement). Retain reusable
+variants in plugin state for as long as new requests may select them.
 
 With [`supergraph.source: plugin`](/docs/router/configuration/supergraph#plugin), there is no
 configured fallback. The plugin must select a supergraph for GraphQL and readiness requests.

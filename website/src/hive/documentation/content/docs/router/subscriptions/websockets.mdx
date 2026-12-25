@@ -126,6 +126,7 @@ websocket:
     persist: false
     upgrade: []
   permessage_deflate: false
+  close_on_retryable_error: false
   connection_init_timeout: 10s
   heartbeat:
     interval: 5s
@@ -233,6 +234,34 @@ websocket:
 ```
 
 Compression trades CPU and memory for bandwidth. Each compressed connection allocates its own compressor and decompressor, which use about 420KiB together.
+
+#### `close_on_retryable_error`
+
+By default (`false`), the router sends a [subscription failure](/docs/router/subscriptions#subscription-errors) to the client and keeps the connection open. [`graphql-ws`](#graphql-ws) treats the operation's `error` message as final. Set this option to `true` to close the connection instead when reconnecting can help.
+
+```yaml
+websocket:
+  enabled: true
+  close_on_retryable_error: true
+```
+
+| Close code | When the router closes the client connection |
+| --- | --- |
+| `4503` | A subscription loses its subgraph connection, the subgraph is unavailable, an HTTP callback heartbeat times out, or no usable supergraph is available (including after [retirement](/docs/router/subscriptions#supergraph-retirement)). |
+| `4503` | The operation fails with `408`, `429` or a `5xx` status. |
+| `4403` | The operation fails with `401` or `403`. The client can reconnect with fresh credentials. |
+
+The status rules apply when a subgraph refuses a subscription (including the WebSocket upgrade) or a plugin or coprocessor ends an operation before its query plan runs. For a subgraph close code from `4400` to `4599`, subtract `4000` to get the status (`4403` means `403`). The exceptions are `4401` and `4429`: both indicate a protocol violation by the router and close the client connection with `4503`.
+
+If the router's own request to a coprocessor fails, connection errors, timeouts, response body read failures, `408`, `429` and `5xx` also cause a `4503` close. A coprocessor refusing the router's credentials doesn't cause a `4403` close.
+
+A `400` response, a malformed SSE or multipart event, or a subgraph's own `error` message still ends only that operation. Once a query or mutation has run, the router sends its result, including any subgraph errors, even if a plugin changes the status.
+
+<Callout type="warning">
+
+Closing ends **every operation on the connection**, and the router ignores operations the client sends afterwards. Retrying an in-flight mutation can apply it twice. `graphql-ws` retries both close codes and resets its retry count on every `connection_ack`. If the failure persists after each acknowledgement, the client can keep reconnecting every few seconds indefinitely.
+
+</Callout>
 
 #### `connection_init_timeout`
 

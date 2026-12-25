@@ -979,9 +979,10 @@ operation out to multiple clients.
 />
 
 Every recorded start has exactly one matching end. Client end reasons are `completed` when the
-source finishes normally, `error` when an error is delivered to the client, and
-`client_disconnected` when the client disconnects, unsubscribes, or the router otherwise drops the
-stream.
+source finishes normally, `error` when the [subscription fails](/docs/router/subscriptions#subscription-errors),
+and `client_disconnected` when the client disconnects, unsubscribes, or the router otherwise drops the
+stream. A failure counts as `error` even when the router closes the WebSocket instead of sending
+an error message. The failure doesn't increment `sent_messages_total`.
 
 Lagged and dropped counters increase by the number of messages skipped without terminating the
 subscription. Use `sent_messages_total / (sent_messages_total + lagged_messages_total)` to calculate

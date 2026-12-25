@@ -450,17 +450,21 @@ requests no longer reach the subgraph and are rejected with `SUBGRAPH_CIRCUIT_BR
 
 ### Subscription behaviour
 
-Subscriptions are integrated with the breaker, with three important rules:
+The breaker only counts subscription setup, not errors after the stream starts. When the breaker
+is open, it rejects new subscriptions with `SUBGRAPH_CIRCUIT_BREAKER_REJECTED`.
 
-- **Establishment errors count.** If the upstream subgraph fails to establish a subscription
-  (HTTP error, connection refused, invalid handshake, etc.), it is recorded as a failure just like
-  a query.
-- **Open-state subscription attempts are rejected.** When the breaker is open, new subscription
-  attempts are short-circuited with `SUBGRAPH_CIRCUIT_BREAKER_REJECTED`, surfaced through the SSE
-  stream body so clients can react.
-- **Errors after the stream is up are ignored by the breaker.** Once a subscription stream is
-  open, errors that occur mid-stream do not flip the breaker state. This prevents long-running
-  subscriptions from poisoning the breaker for unrelated query traffic.
+- If a subgraph refuses a subscription, including a WebSocket upgrade, the breaker checks its
+  HTTP status against [`error_status_codes`](#customizing-failure-status-codes). A match counts as
+  a failure. An unlisted status counts as a success, so by default even repeated `401` or `403`
+  responses won't open the breaker.
+- For a WebSocket close code from `4400` to `4599`, the breaker subtracts `4000` to get the status.
+  For example, `4403` counts as `403`. This also applies to queries and mutations
+  [sent over WebSocket](/docs/router/configuration/traffic_shaping#websocketexecute_mode). Two codes count as neither success nor failure: `4401`
+  (the router subscribed before acknowledgement) and `4429` (it sent `connection_init` twice).
+- Setup failures without a status, such as an unreachable subgraph, count as failures. With
+  [`reuse_connections: false`](/docs/router/configuration/traffic_shaping#websocketreuse_connections),
+  the router opens the subgraph WebSocket after returning the stream, so the breaker doesn't see
+  those connection attempts.
 
 ### Configuration
 

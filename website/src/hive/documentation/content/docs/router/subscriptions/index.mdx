@@ -191,6 +191,13 @@ mutation from a client that only accepts `multipart/mixed` or `text/event-stream
 response as a single part, with the status code it would have as JSON. A client that only accepts
 the Multipart HTTP subscription protocol (`subscriptionSpec`) and sends a query gets a `406`.
 
+## Subscription Errors
+
+Errors resolving individual fields travel with the event's data and don't end the subscription. If the subscription itself fails, for example because a subgraph disconnects or an [HTTP callback](/docs/router/subscriptions/http-callback) completes with errors or misses its heartbeat, the router ends the stream:
+
+- **WebSockets** - The router sends an `error` message for the operation, with no `complete` after it. For failures a reconnect can fix, you can [close the connection instead](/docs/router/subscriptions/websockets#close_on_retryable_error).
+- **SSE and multipart** - The final GraphQL result is `{"errors":[...]}`, without a `data` field. SSE sends it in a `next` event followed by `complete`. Apollo Multipart HTTP wraps it in `payload`.
+
 ## Deduplication
 
 Subscriptions participate in the same inbound deduplication mechanism as queries. When multiple clients subscribe to the same operation with the same deduplication parameters, the router opens exactly one upstream subgraph connection and fans events out to all connected clients via a broadcast channel.
@@ -200,8 +207,8 @@ See [Inbound Deduplication](/docs/router/guides/performance-tuning#inbound-dedup
 ## Supergraph Retirement
 
 A subscription remains pinned to the supergraph selected when it started. When that supergraph
-retires, the router sends a final error event with the `SUBSCRIPTION_SCHEMA_RELOAD` error code and
-stops its producer. Clients should reconnect and resubscribe.
+retires, the subscription [ends with an error](#subscription-errors) (`SUBSCRIPTION_SCHEMA_RELOAD`).
+Clients should reconnect and resubscribe.
 
 Reloading a configured supergraph retires only its previous configured generation. A
 plugin-selected supergraph retires when the plugin drops its final owning `Arc<Supergraph>`.
@@ -229,7 +236,7 @@ Controls the buffer between a subgraph and the router's internal processing pipe
 
 When a subscription event arrives from a subgraph (over HTTP streaming or WebSocket), the router runs it through entity resolution before delivering it to clients. If entity resolution is slower than the rate at which the subgraph emits events, this buffer absorbs the difference so the subgraph is never throttled or disconnected by the router's processing speed.
 
-When the buffer is full, the **newest** incoming event is dropped and logged. The subgraph connection stays open and keeps emitting unaffected.
+When the buffer is full, the **newest** incoming event is dropped and logged. The subgraph connection stays open. A full buffer never drops the error that ends a subscription.
 
 A larger value gives the router more headroom to absorb bursts at the cost of memory. A smaller value keeps memory minimal and drops eagerly, which suits workloads where missing an event under pressure is acceptable.
 
