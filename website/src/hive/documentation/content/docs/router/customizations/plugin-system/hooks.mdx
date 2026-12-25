@@ -566,7 +566,8 @@ cancels the pending hook and skips the remaining ones. Code after an `await` in 
 run. The `on_end` callbacks of plugins that already returned `payload.on_end(...)` run in reverse plugin order when the connection closes, even if a later plugin rejected it.
 `end.acknowledged` tells you whether the router acknowledged the connection. `end.close` holds
 the first close frame with a code the router recorded, sent or received, or `None` if there
-wasn't one: `1001` when the router shuts down, for example. The connection is already closed by then, so a close returned from `on_end` is ignored.
+wasn't one: `1001` when the router shuts down, for example, or `4503` when it
+[closes the connection so the client reconnects](/docs/router/subscriptions/websockets#close_on_retryable_error). The connection is already closed by then, so a close returned from `on_end` is ignored.
 
 #### Usage Examples
 
