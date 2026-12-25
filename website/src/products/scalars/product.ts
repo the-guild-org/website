@@ -5,6 +5,7 @@ import type { ProductDefinition } from '../define';
 export default {
   slug: 'scalars',
   name: 'GraphQL Scalars',
+  title: 'GraphQL Scalars: 80+ Custom Scalar Types for GraphQL',
   shortName: 'Scalars',
   description: 'A collection of custom scalar types not included in base GraphQL.',
   repo: 'graphql-hive/graphql-scalars',
