@@ -442,7 +442,9 @@ Concretely, a request is recorded as a **failure** in any of the following cases
 
 When a subgraph response matches one of the configured `error_status_codes`, the breaker records
 the request as a failure for trip-evaluation purposes, but the **original response is still
-surfaced to the client** unchanged. The router does not replace it with a synthetic error.
+surfaced to the client** unchanged. The router does not replace it with a synthetic error. A refused
+subscription has no response to surface and fails with a
+[subscription error](/docs/router/subscriptions#subscription-errors).
 
 This means clients keep seeing the upstream body, status, and headers (including `Retry-After`
 if the subgraph sets one) until the breaker actually opens. Once the breaker is open, subsequent
