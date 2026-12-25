@@ -56,6 +56,74 @@ export const jsonConfig = {
       redirect: 'https://fets.dev',
       preservePath: true,
     },
+    // GraphQL Mesh docs live on graphql-mesh.dev. Keep Guild menu presence via
+    // link-out; this mapping stops duplicate /graphql/mesh pages on the-guild.dev.
+    // More-specific Mesh paths must be listed before the /graphql/mesh prefix
+    // match (Object.keys().find returns the first prefix match).
+    '/graphql/mesh/v1/configuration': {
+      redirect: 'https://graphql-mesh.dev/v1/getting-started',
+    },
+    '/graphql/mesh/v1/serve': {
+      redirect: 'https://the-guild.dev/graphql/hive/docs/gateway',
+      // Keep /v1/serve/<page> on the Gateway docs path (Pages splat already does).
+      preservePath: true,
+    },
+    // Old directive-import URLs (`@link(url: ".../mesh/spec/v1.0")`) never had a
+    // page on graphql-mesh.dev. Send the whole family to the spec site.
+    '/graphql/mesh/spec': {
+      redirect: 'https://specs.graphql-mesh.dev',
+    },
+    // Old Mesh docs path. The live page is /docs/guides/persisted-operations.
+    '/graphql/mesh/docs/features/persisted-operations': {
+      redirect: 'https://graphql-mesh.dev/docs/guides/persisted-operations',
+    },
+    // Live Guild Mesh partners URL already lands on the Hive partners page.
+    '/graphql/mesh/partners': {
+      redirect: 'https://the-guild.dev/graphql/hive/partners',
+    },
+    // Changelogs graphql-mesh.dev renamed: keeping the path would 404 there.
+    '/graphql/mesh/changelogs/loaders/grpc': {
+      redirect: 'https://graphql-mesh.dev/changelogs/omnigraph/grpc',
+    },
+    '/graphql/mesh/changelogs/loaders/mysql': {
+      redirect: 'https://graphql-mesh.dev/changelogs/omnigraph/mysql',
+    },
+    '/graphql/mesh/changelogs/loaders/sqlite': {
+      redirect: 'https://graphql-mesh.dev/changelogs/sqlite',
+    },
+    '/graphql/mesh/changelogs/transports/grpc': {
+      redirect: 'https://graphql-mesh.dev/changelogs/transport-grpc',
+    },
+    '/graphql/mesh/changelogs/transports/mysql': {
+      redirect: 'https://graphql-mesh.dev/changelogs/transport-mysql',
+    },
+    '/graphql/mesh/changelogs/transports/odata': {
+      redirect: 'https://graphql-mesh.dev/changelogs/transport-odata',
+    },
+    '/graphql/mesh/changelogs/transports/rest': {
+      redirect: 'https://graphql-mesh.dev/changelogs/transport-rest',
+    },
+    '/graphql/mesh/changelogs/transports/soap': {
+      redirect: 'https://graphql-mesh.dev/changelogs/transport-soap',
+    },
+    '/graphql/mesh/changelogs/transports/sqlite': {
+      redirect: 'https://graphql-mesh.dev/changelogs/transport-sqlite',
+    },
+    // Changelogs live on graphql-mesh.dev/changelogs/* — preservePath on
+    // /graphql/mesh sends /graphql/mesh/changelogs/<pkg> there (no home soft-404).
+    '/graphql/mesh': {
+      redirect: 'https://graphql-mesh.dev',
+      preservePath: true,
+    },
+    '/mesh': {
+      redirect: 'https://graphql-mesh.dev',
+    },
+    '/api/mesh': {
+      redirect: 'https://graphql-mesh.dev',
+    },
+    '/graphql/mesh-2': {
+      redirect: 'https://graphql-mesh.dev',
+    },
     '/heltin': {
       rewrite: 'heltin.pages.dev',
       crisp: {

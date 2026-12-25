@@ -19,6 +19,7 @@ import TabsBase from '~hive/components/mdx/Tabs.astro';
 import { getHeadingHtmlBySlug } from '~hive/lib/docs-markdown';
 import { render } from 'astro:content';
 import { collapseNavTree, type DocsNav } from '../../docs/nav';
+import { leadDefinition } from '../../lib/seo-text';
 import { productRepoUrl, type ProductDefinition, type ProductSection } from '../define';
 import { entryHref } from '../nav';
 import ProductDocsLayout from './ProductDocsLayout.astro';
@@ -61,7 +62,10 @@ const currentPath = entryHref(section, entry.id);
 
 <ProductDocsLayout
   currentPath={currentPath}
-  description={data.description || `${title} — ${product.name} documentation.`}
+  description={data.description || undefined}
+  metaDescription={
+    leadDefinition(title, entry.body ?? '') ?? `${title} — ${product.name} documentation.`
+  }
   githubUrl={`${productRepoUrl(product)}/blob/${product.branch}/${sourcePath}`}
   headings={headings}
   longPage={(entry.body?.length ?? 0) > 60_000}
