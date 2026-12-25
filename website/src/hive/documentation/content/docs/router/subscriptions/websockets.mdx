@@ -265,7 +265,7 @@ The status rules apply when a subgraph refuses a subscription (including the Web
 
 If the router's own request to a coprocessor fails, connection errors, timeouts, response body read failures, `408`, `429` and `5xx` also cause a `4503` close. A coprocessor refusing the router's credentials doesn't cause a `4403` close.
 
-A `400` response, a malformed SSE or multipart event, or a subgraph's own `error` message still ends only that operation. Once a query or mutation has run, the router sends its result, including any subgraph errors, even if a plugin changes the status.
+A `400` response, a malformed SSE or multipart event, or a subgraph's own `error` message still ends only that operation. Once a query or mutation has run, its result doesn't trigger a close, even if it has subgraph errors or a plugin changes its status.
 
 <Callout type="warning">
 
