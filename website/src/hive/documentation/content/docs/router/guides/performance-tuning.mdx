@@ -463,8 +463,7 @@ is open, it rejects new subscriptions with `SUBGRAPH_CIRCUIT_BREAKER_REJECTED`.
   responses won't open the breaker.
 - For a WebSocket close code from `4400` to `4599`, the breaker subtracts `4000` to get the status.
   For example, `4403` counts as `403`. This also applies to queries and mutations
-  [sent over WebSocket](/docs/router/configuration/traffic_shaping#websocketexecute_mode). Two codes count as neither success nor failure: `4401`
-  (the router subscribed before acknowledgement) and `4429` (it sent `connection_init` twice).
+  [sent over WebSocket](/docs/router/configuration/traffic_shaping#websocketexecute_mode).
 - Setup failures without a status, such as an unreachable subgraph, count as failures. With
   [`reuse_connections: false`](/docs/router/configuration/traffic_shaping#websocketreuse_connections),
   the router opens the subgraph WebSocket after returning the stream, so the breaker doesn't see
