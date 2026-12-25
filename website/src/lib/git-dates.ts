@@ -17,13 +17,15 @@ import { parseNameLog } from '../../scripts/lib/content-dates.ts';
 export type FileDates = { published: string; modified: string; commits: number };
 
 /**
- * Matches a changed line other than `seoTitle:`. That field only shortens the
- * <title>, so a commit that touches nothing else did not modify the article.
- * git's -G has no lookahead, hence the letter by letter spelling. It tests each
- * line with its newline, so a changed blank line is a newline at the start; `$`
- * would match after the newline of every line.
+ * Matches a changed line that does not start with `seoTitle:`. That field only
+ * shortens the <title>, so a commit that touches nothing else did not modify
+ * the article. git's -G has no lookahead, so this spells out where a line can
+ * differ: `[^s]`, `s[^e]`, `se[^o]`… or end. git tests each line with its
+ * newline, which `[^…]` does not match; `^$` would match after every newline.
  */
-export const CONTENT_LINE = '^([^s]|s[^e]|se[^o]|seo[^T]|\n)';
+export const CONTENT_LINE = `^(${[...'seoTitle:']
+  .map((letter, i, field) => `${field.slice(0, i).join('')}([^${letter}]|\n)`)
+  .join('|')})`;
 
 const cache = new Map<string, Map<string, FileDates>>();
 

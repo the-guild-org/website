@@ -41,6 +41,37 @@ export function searchDescription(description: string, max = DESCRIPTION_MAX): s
   return `${words}…`;
 }
 
+const NOT_PROSE = /^(import|export)\s|^[#<>|{!:]|^[*+-]\s|^\d+[.)]\s|^\[[^\]]*\]:/;
+const RULE = /^ {0,3}([-*_])([ \t]*\1){2,}[ \t]*$/;
+const UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
+
+/**
+ * Splits a block without blank lines at its horizontal rules, which need none
+ * around them, and drops headings underlined with "-" or "=".
+ */
+function splitAtRules(block: string): string[] {
+  const parts: string[][] = [];
+  let part: string[] = [];
+  for (const line of block.trim().split('\n')) {
+    const opener = part[0];
+    if (opener === undefined) {
+      if (RULE.test(line.trim())) continue;
+      part.push(line.trim());
+      parts.push(part);
+    } else if (NOT_PROSE.test(opener)) {
+      // An indented rule is part of the list; JSX and directives go on until
+      // they are closed.
+      if (RULE.test(line) && !line.startsWith(' ') && !/^[<{:]/.test(opener)) part = [];
+      else part.push(line);
+    } else if (UNDERLINE.test(line)) {
+      parts.pop();
+      part = [];
+    } else if (RULE.test(line)) part = [];
+    else part.push(line);
+  }
+  return parts.map(lines => lines.join('\n'));
+}
+
 /**
  * The first prose paragraph of a Markdown or MDX body as plain text, for
  * pages whose frontmatter has no description. Skips imports, code, headings,
@@ -55,22 +86,11 @@ export function leadParagraph(markdown: string, minLength = 40): string | undefi
     .replace(/<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/g, '')
     // A callout is an aside ("Check out the official example"), not a summary.
     .replace(/<Callout\b[^>]*>[\s\S]*?<\/Callout>/g, '\n\n')
-    .split(/\n\s*\n/);
-  while (blocks.length > 0) {
-    // A rule needs no blank line around it, so a block can start with one.
-    const first = (blocks.shift() ?? '')
-      .trim()
-      .replace(/^(?:([-*_])(?:[ \t]*\1){2,}[ \t]*(?:\n\s*|$))+/, '');
-    if (!first || /^(import|export)\s|^[#<>|{!:]|^[*+-]\s|^\d+[.)]\s|^\[[^\]]*\]:/.test(first))
-      continue;
-    // Or have one further down. A plain "---" or "===" there underlines the text
-    // above it, which makes that a heading. What follows is a block of its own.
-    const split = /^([\s\S]+?)\n[ \t]*(=+|-+|([-*_])(?:[ \t]*\3){2,})[ \t]*(?:\n([\s\S]*))?$/.exec(
-      first,
-    );
-    if (split?.[4]) blocks.unshift(split[4]);
-    if (split && /^(?:=+|-+)$/.test(split[2] ?? '')) continue;
-    const text = (split?.[1] ?? first)
+    .split(/\n\s*\n/)
+    .flatMap(splitAtRules);
+  for (const block of blocks) {
+    if (NOT_PROSE.test(block)) continue;
+    const text = block
       // Joins the lines first (a trailing backslash is a hard break), so
       // emphasis that wraps onto the next line is stripped too.
       .replace(/\\?\n\s*/g, ' ')

@@ -134,12 +134,27 @@ describe('leadParagraph', () => {
     expect(leadParagraph(`${heading}\n---\n- ${prose}`)).toBeUndefined();
   });
 
+  it('keeps a paragraph above dashes that are too indented to underline it', () => {
+    const prose = 'This paragraph explains how to configure the GraphQL endpoint.';
+    const other = 'Yoga ships with a response cache plugin that reduces load.';
+    expect(leadParagraph(`${prose}\n    ---\n\n${other}`)).toContain(prose);
+    expect(leadParagraph(`${prose}\n   ---\n\n${other}`)).toBe(other);
+  });
+
+  it('goes on after a rule that ends a list', () => {
+    const prose = 'Yoga ships with a response cache plugin that reduces load.';
+    expect(leadParagraph(`- Parent item\n---\n${prose}`)).toBe(prose);
+    expect(leadParagraph(`1. Parent item\n***\n${prose}`)).toBe(prose);
+  });
+
   it('skips a list, JSX or indented block that contains a rule', () => {
     const prose = 'Yoga ships with a response cache plugin that reduces load.';
     for (const block of [
       '<Example>\n---\nThis example contains a long line that is not the page summary.\n</Example>',
       '- Parent item\n  ---\n  This list item describes how to configure the GraphQL endpoint.',
+      `***\n<Example>\n---\nThis example contains a long line, not the summary.\n</Example>`,
       `    ${'-'.repeat(50)}`,
+      `    ${'-'.repeat(50)}\n    ${'-'.repeat(50)}`,
     ]) {
       expect(leadParagraph(`${block}\n\n${prose}`)).toBe(prose);
     }

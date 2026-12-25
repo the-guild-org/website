@@ -47,7 +47,7 @@ describe('CONTENT_LINE', () => {
     // As git does: "^" matches after a newline, and the line includes its own.
     const line = new RegExp(CONTENT_LINE, 'm');
     expect(line.test("seoTitle: 'Shorter title'\n")).toBe(false);
-    for (const text of ['title: A', 'searchable: true', 'see the docs', 'seo: x', '  a', '']) {
+    for (const text of ['title: A', 'searchable: true', 'seo: x', 'seoTools', '  a', '']) {
       expect(line.test(`${text}\n`)).toBe(true);
     }
   });
@@ -83,6 +83,17 @@ describe('gitDates', () => {
       ['2026-09-12', 'title: A\n\nOne\nTwo\n'],
     ]);
     expect(articleDateModified(gitDates('post.mdx'), '2021-01-14')).toBe('2026-09-12');
+  });
+
+  it('counts an edit to a line that only starts like seoTitle', () => {
+    const lines = ['s', 'se', 'seo', 'seoTools are useful.', 'seoTitle', 'seoTitles: A'];
+    enterRepo(
+      ['One', ...lines].map((_, i) => [
+        `2026-09-0${i + 1}`,
+        ['One', ...lines.slice(0, i), ''].join('\n'),
+      ]),
+    );
+    expect(gitDates('post.mdx')?.commits).toBe(1 + lines.length);
   });
 
   it('does not count an edit that only sets seoTitle', () => {
