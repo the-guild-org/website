@@ -252,11 +252,10 @@ Two requests are considered identical when the following all match:
 - Schema checksum (prevents sharing across schema reload transitions)
 - Selected request headers (controlled by the `headers` policy below)
 - The supergraph selected to serve the request
-- Authentication status and scopes set by a plugin or coprocessor before deduplication
 - Any [custom partition](/docs/router/customizations/plugin-system/hooks#add-a-custom-dedupe-partition) set by a plugin
 
-The built-in JWT check runs after deduplication. Keep the header carrying the JWT in the key if
-the response depends on it.
+The key doesn't include who the client is. Keep the header carrying a JWT in the key if the response
+depends on it. If a plugin authenticates clients in another way, add a custom partition for them.
 
 #### Header policy
 

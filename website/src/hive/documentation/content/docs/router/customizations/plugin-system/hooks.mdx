@@ -526,16 +526,21 @@ after the client sends `connection_init` and before the router sends `connection
 authenticate the connection before accepting any operations.
 
 Plugins run in order. Call `payload.proceed()` to continue. The router acknowledges the connection
-only after every plugin accepts it.
+only after every plugin accepts it. Clients have to wait for `connection_ack` before they start an
+operation: a `subscribe` sent while the hooks run closes the connection with `4401`, and a second
+`connection_init` closes it with `4429`.
 
-- Read or change `payload.connection_init_payload` before the router
-  [reads headers](/docs/router/subscriptions/websockets#headerssource) from it. Use
-  `payload.connection_init_headers()` to see the headers in the current payload.
+- Read what the client sent from `payload.connection_init_payload`. It is read-only, and the router
+  [reads headers](/docs/router/subscriptions/websockets#headerssource) from it as usual. Use
+  `payload.connection_init_headers()` to see them. To send something else to subgraphs, store it in
+  `payload.context` and set the headers in [`on_subgraph_execute`](#on_subgraph_execute), see the
+  example below.
 - Set `payload.connection_ack_payload` to `Some(object)` to include a JSON object in the
   acknowledgement. By default, the router sends `{"type":"connection_ack"}` without a payload.
 - Return `payload.end_with_response(close_code)` to skip the remaining plugins and close without
   acknowledging. For a custom code, use `CloseCode::Custom(frame)`. `CloseFrame::new(code, reason)`
-  returns `None` for codes a server can't send.
+  returns `None` for codes a server can't send. The router shortens reasons to the 123 bytes a close
+  frame can hold.
 
 `payload.end_with_graphql_error(error, status)` also closes without acknowledging. The client
 receives a close frame, not a GraphQL error message:
@@ -558,39 +563,33 @@ cancels the pending hook and skips the remaining ones. Registered `on_end` callb
 in reverse plugin order when the connection closes, even if a later plugin rejected it.
 `end.acknowledged` tells you whether the router acknowledged the connection. `end.close` holds
 the first close frame with a code the router recorded, sent or received, or `None` if there
-wasn't one.
+wasn't one. The connection is already closed by then, so a close returned from `on_end` is ignored.
 
 #### Usage Examples
 
-**Authenticate a connection**
+**Authenticate a connection and pass the user to subgraphs**
 
 For a client that sends `{"type":"connection_init","payload":{"token":"reader-token"}}`, this
-example removes the token before it can become a header and looks up its scopes in
-`self.tokens`, a `HashMap<String, HashSet<String>>`.
+example looks up the user of the token in `self.tokens`, a `HashMap<String, User>`, and stores it for
+the operations on the connection. Set
+[`websocket.headers.source`](/docs/router/subscriptions/websockets#headerssource) to `none` if the
+token shouldn't become a header of those operations. The hook can still read it.
 
 ```rust
 async fn on_websocket_connection_init<'exec>(
     &'exec self,
-    mut payload: OnWebSocketConnectionInitStartHookPayload<'exec>,
+    payload: OnWebSocketConnectionInitStartHookPayload<'exec>,
 ) -> OnWebSocketConnectionInitStartHookResult<'exec> {
-    use hive_router::{
-        http::StatusCode,
-        plugins::{hooks::on_websocket_connection_init::CloseCode, plugin_trait::StartHookPayload},
-        sonic_rs::JsonValueTrait,
-        GraphQLError,
-    };
-
     let token = payload
         .connection_init_payload
-        .as_mut()
-        .and_then(|init| init.fields.remove("token"));
-    let Some(token) = token.as_ref().and_then(|token| token.as_str()) else {
+        .and_then(|init| init.fields.get("token"));
+    let Some(token) = token.and_then(|token| token.as_str()) else {
         return payload.end_with_graphql_error(
             GraphQLError::from_message_and_code("Missing token", "UNAUTHENTICATED"),
             StatusCode::UNAUTHORIZED,
         );
     };
-    let Some(scopes) = self.tokens.get(token) else {
+    let Some(user) = self.tokens.get(token) else {
         return payload.end_with_graphql_error(
             GraphQLError::from_message_and_code("Unknown token", "FORBIDDEN"),
             StatusCode::FORBIDDEN,
@@ -598,10 +597,36 @@ async fn on_websocket_connection_init<'exec>(
     };
 
     let written = payload.request_context.write().map(|mut write| {
-        write.authentication().set_authenticated(scopes.iter().cloned());
+        write
+            .authentication()
+            .set_authenticated(user.scopes.iter().cloned());
     });
     if written.is_err() {
         return payload.end_with_response(CloseCode::InternalServerError(None));
+    }
+    payload.context.insert(user.clone());
+    payload.proceed()
+}
+```
+
+[`on_subgraph_execute`](#on_subgraph_execute) then sends the user to subgraphs, for queries,
+mutations and subscriptions:
+
+```rust
+async fn on_subgraph_execute<'exec>(
+    &'exec self,
+    mut payload: OnSubgraphExecuteStartHookPayload<'exec>,
+) -> OnSubgraphExecuteStartHookResult<'exec> {
+    if let Some(user) = payload.context.get_ref::<User>() {
+        let request = &mut payload.execution_request;
+        request.headers.insert("x-user-id", user.id.into());
+        // a reused WebSocket to the subgraph keeps the headers it was opened with,
+        // so each user needs their own
+        request.connection_fingerprint = request.connection_fingerprint.map(|fingerprint| {
+            let mut hasher = DefaultHasher::new();
+            (fingerprint, user.id).hash(&mut hasher);
+            ConnectionFingerprint::from_hash(hasher.finish())
+        });
     }
     payload.proceed()
 }
@@ -612,11 +637,13 @@ Every operation on the connection uses this authentication state for
 Authenticating the connection doesn't waive the [JWT requirement](/docs/router/configuration/jwt#require_authentication)
 for individual operations.
 
-[Inbound deduplication](/docs/router/guides/performance-tuning#deduplication-key) separates
-clients by authentication status and scopes, not by user ID. If responses differ per user,
-store the verified user ID in `payload.context` and read it with `get_ref` in
-[`on_graphql_params`](#on_graphql_params). Call `add_inbound_dedupe_partition` there with a
-hash of the ID.
+<Callout type="warning">
+  [Inbound deduplication](/docs/router/guides/performance-tuning#deduplication-key) doesn't compare
+  the authentication a plugin sets. If you enable it, clients with different scopes can share a
+  response when their operations and headers match. Call
+  [`add_inbound_dedupe_partition`](#add-a-custom-dedupe-partition) in `on_graphql_params` with a hash
+  of what makes responses differ, like the user or the scopes.
+</Callout>
 
 #### Payload API Reference
 
