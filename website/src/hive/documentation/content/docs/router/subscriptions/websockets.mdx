@@ -88,7 +88,7 @@ Compression trades CPU and memory for bandwidth. Each compressed connection allo
 
 ### Handshake timeout
 
-After opening a connection, the router sends `connection_init` and waits for the subgraph's `connection_ack`. A subgraph that doesn't answer within [`traffic_shaping.all.websocket.connection_ack_timeout`](/docs/router/configuration/traffic_shaping#websocketconnection_ack_timeout) is disconnected with the `4504` close code, and the operations waiting for the connection fail. With [`close_on_retryable_error`](#close_on_retryable_error), a client whose subscription was waiting is disconnected with `4503`. The timeout defaults to `10s` and can be overridden per subgraph:
+After opening a connection, the router sends `connection_init` and waits for the subgraph's `connection_ack`. A subgraph that doesn't answer within [`traffic_shaping.all.websocket.connection_ack_timeout`](/docs/router/configuration/traffic_shaping#websocketconnection_ack_timeout) is disconnected with the `4504` close code, and the operations waiting for the connection fail. A client whose subscription was waiting is [disconnected with `4503`](#close_on_retryable_error) by default. The timeout defaults to `10s` and can be overridden per subgraph:
 
 ```yaml
 traffic_shaping:
@@ -134,7 +134,7 @@ websocket:
     persist: false
     upgrade: []
   permessage_deflate: false
-  close_on_retryable_error: false
+  close_on_retryable_error: true
   connection_init_timeout: 10s
   heartbeat:
     interval: 5s
@@ -245,13 +245,21 @@ Compression trades CPU and memory for bandwidth. Each compressed connection allo
 
 #### `close_on_retryable_error`
 
-By default (`false`), the router sends a [subscription failure](/docs/router/subscriptions#subscription-errors) to the client and keeps the connection open. [`graphql-ws`](#graphql-ws) treats the operation's `error` message as final. Set this option to `true` to close the connection instead when reconnecting can help.
+By default (`true`), the router closes the client's connection when a [subscription fails](/docs/router/subscriptions#subscription-errors) in a way that reconnecting can fix. [`graphql-ws`](#graphql-ws) then reconnects and starts the operations again, while it treats an operation's `error` message as final.
+
+Set this option to `false` to send the failure to the operation and keep the connection open:
 
 ```yaml
 websocket:
   enabled: true
-  close_on_retryable_error: true
+  close_on_retryable_error: false
 ```
+
+Consider `false` when:
+
+- Your clients don't reconnect on their own. Apollo iOS and Apollo Kotlin don't by default, so one failure ends every operation on the connection. You can also turn on reconnecting in the client.
+- Clients send mutations over WebSockets. `graphql-ws` sends running mutations again after it reconnects, which can apply them twice.
+- One failing subscription shouldn't interrupt the others on its connection, for example when a subgraph stays down or a user isn't allowed to subscribe.
 
 | Close code | When the router closes the client connection |
 | --- | --- |

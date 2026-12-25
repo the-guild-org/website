@@ -987,12 +987,11 @@ per-subgraph override, the value falls back to the one in `all`.
 
 A subgraph that doesn't answer in time is disconnected with the `4504` close code, and the
 operations waiting for the connection fail with `SUBGRAPH_WEBSOCKET_HANDSHAKE_FAILURE`. For a
-subscription over a client WebSocket,
-[`websocket.close_on_retryable_error`](/docs/router/subscriptions/websockets#close_on_retryable_error)
-closes the client's connection with `4503` instead. The next operation that needs a WebSocket opens
-a new connection. Subgraphs that authenticate the connection
-in `connection_init` can take a while to answer when many connections open at once, like after a
-deployment. For queries and mutations, [`request_timeout`](#request_timeout) also covers the wait
+subscription over a client WebSocket, the router
+[closes the client's connection](/docs/router/subscriptions/websockets#close_on_retryable_error)
+with `4503` by default instead. The next operation that needs a WebSocket opens a new connection.
+Subgraphs that authenticate the connection in `connection_init` can take a while to answer when many
+connections open at once, like after a deployment. For queries and mutations, [`request_timeout`](#request_timeout) also covers the wait
 for `connection_ack` and can expire first.
 
 This is separate from

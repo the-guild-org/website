@@ -81,7 +81,7 @@ In the example above, the `"custom.key": "value"` will be inserted to the contex
 
 At every stage you're able to short-circuit the pipeline and return an early response. Be aware that sending back no `body` will result in an empty response for the client's HTTP request.
 
-For an operation sent over a [WebSocket](/docs/router/subscriptions/websockets#clients), the client gets the `body` as the operation's only result, or an `error` message naming the status when there is no `body`. With [`websocket.close_on_retryable_error`](/docs/router/subscriptions/websockets#close_on_retryable_error), statuses a client can recover from by reconnecting close the connection instead.
+For an operation sent over a [WebSocket](/docs/router/subscriptions/websockets#clients), a status the client can recover from by reconnecting [closes the connection](/docs/router/subscriptions/websockets#close_on_retryable_error) by default. For other statuses, the client gets the `body` as the operation's only result, or an `error` message naming the status when there is no `body`.
 
 ```json title="Early response with 401 status code, body and headers"
 {
