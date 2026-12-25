@@ -192,9 +192,8 @@ just a single request regardless of how many clients are waiting.
 
 #### Subscriptions
 
-When multiple clients subscribe to the same operation with the same variables, the router opens
-exactly one upstream subgraph connection. Events from that upstream are broadcast to all connected
-clients via a shared channel.
+When clients subscribe with the same [deduplication key](#deduplication-key), the router starts
+one subscription to the subgraph and broadcasts its events to those clients.
 
 This is fundamentally different from query deduplication because subscriptions are long-lived
 streams. The upstream connection stays open as long as at least one client is subscribed. When
@@ -253,6 +252,11 @@ Two requests are considered identical when the following all match:
 - Schema checksum (prevents sharing across schema reload transitions)
 - Selected request headers (controlled by the `headers` policy below)
 - The supergraph selected to serve the request
+- Authentication status and scopes set by a plugin or coprocessor before deduplication
+- Any [custom partition](/docs/router/customizations/plugin-system/hooks#add-a-custom-dedupe-partition) set by a plugin
+
+The built-in JWT check runs after deduplication. Keep the header carrying the JWT in the key if
+the response depends on it.
 
 #### Header policy
 

@@ -107,9 +107,11 @@ Raise it for subgraphs that authenticate the connection in `connection_init` and
 
 Client WebSocket support is configured at the root level under `websocket` - it is completely separate from the `subscriptions` configuration. A client can connect to the router over WebSockets and execute only queries and mutations without subscriptions ever being involved.
 
+After the HTTP upgrade, a plugin can [authenticate the connection](/docs/router/customizations/plugin-system/hooks#on_websocket_connection_init), change the `connection_init` payload, or send data back in `connection_ack`.
+
 ### Synthetic HTTP Requests
 
-Each WebSocket connection from a client is long-lived and can carry multiple GraphQL operations. For every operation sent over the connection - including single-shot operations like queries and mutations - the router creates a **synthetic HTTP request**. This means every operation goes through the full [plugin system](/docs/router/customizations/plugin-system) exactly as if it were a regular HTTP request. Authorization, header manipulation, rate limiting, and all other plugins apply uniformly regardless of whether the client connected over HTTP or WebSocket.
+Each WebSocket connection from a client is long-lived and can carry multiple GraphQL operations. For every operation sent over the connection - including single-shot operations like queries and mutations - the router creates a **synthetic HTTP request**. The router runs the [GraphQL operation hooks](/docs/router/customizations/plugin-system/hooks#on_graphql_params) for each operation, using the headers configured below.
 
 The WebSocket upgrade request itself is a regular HTTP request. It goes through the [`on_http_request`](/docs/router/customizations/plugin-system/hooks#on_http_request) plugin hook and the [`router.request`](/docs/router/customizations/coprocessors/stages-and-protocol#routerrequest) coprocessor stage once per connection, and the request context they set is shared by all operations on that connection. Because the connection is served inside the upgrade request, that request finishes only when the socket closes, see [`on_http_request`](/docs/router/customizations/plugin-system/hooks#on_http_request) for what that means for its `on_end` callback.
 
@@ -159,7 +161,7 @@ The URL path the router listens on for WebSocket connections. Defaults to the sa
 
 WebSocket connections don't carry HTTP headers beyond the initial upgrade handshake, so the router needs to know where to read headers from. The `source` option controls this:
 
-- **`connection`** (default) - Headers are read from the `connection_init` message payload. After the WebSocket connection is established, the client sends a `connection_init` message and all fields in its payload are treated as headers. This is the recommended approach for browser clients, which cannot set arbitrary headers on WebSocket connections.
+- **`connection`** (default) - Headers are read from the `connection_init` message payload. The router uses the payload's `headers` object if present, otherwise its top-level fields. It accepts string, number and boolean values. This is the recommended approach for browser clients, which cannot set arbitrary headers on WebSocket connections.
 
   ```json
   {
@@ -203,7 +205,7 @@ websocket:
     persist: true
 ```
 
-The persisted headers only ever hold what the client sent. Headers listed in [`headers.upgrade`](#headersupgrade) are never persisted, they are always taken from the upgrade request.
+The router always takes headers listed in [`headers.upgrade`](#headersupgrade) from the upgrade request and never persists them.
 
 #### `headers.upgrade`
 
@@ -265,7 +267,10 @@ Closing ends **every operation on the connection**, and the router ignores opera
 
 #### `connection_init_timeout`
 
-How long a client has to send `connection_init` after the WebSocket connection opens. A client that doesn't send it in time is disconnected with the `4408` close code, as the [GraphQL over WebSocket protocol](https://github.com/enisdenjo/graphql-ws/blob/master/PROTOCOL.md#connectioninit) requires. Defaults to `10s`, must be more than `0s`.
+The client and all [`on_websocket_connection_init`](/docs/router/customizations/plugin-system/hooks#on_websocket_connection_init) hooks share one timeout, measured from when the connection opens. Defaults to `10s`, must be more than `0s`.
+
+- If the client doesn't send `connection_init` in time, the router closes with `4408`, as the [GraphQL over WebSocket protocol](https://github.com/enisdenjo/graphql-ws/blob/master/PROTOCOL.md#connectioninit) requires.
+- If the message arrives in time but the hooks haven't finished by the deadline, the router closes with `4504` without sending `connection_ack`.
 
 ```yaml
 websocket:
