@@ -52,16 +52,20 @@ const UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
 function splitAtRules(block: string): string[] {
   const parts: string[][] = [];
   let part: string[] = [];
+  let prose = false;
+  let jsx = false;
   for (const line of block.trim().split('\n')) {
-    const opener = part[0];
-    if (opener === undefined) {
-      if (RULE.test(line.trim())) continue;
-      part.push(line.trim());
+    if (part.length === 0) {
+      const opener = line.trim();
+      if (RULE.test(opener)) continue;
+      prose = !NOT_PROSE.test(opener);
+      jsx = /^[<{:]/.test(opener);
+      part.push(opener);
       parts.push(part);
-    } else if (NOT_PROSE.test(opener)) {
-      // An indented rule is part of the list; JSX and directives go on until
-      // they are closed.
-      if (RULE.test(line) && !line.startsWith(' ') && !/^[<{:]/.test(opener)) part = [];
+    } else if (!prose) {
+      // An indented rule is part of the list. A block that opens with JSX or a
+      // directive is kept whole, so nothing inside it is taken for prose.
+      if (RULE.test(line) && !line.startsWith(' ') && !jsx) part = [];
       else part.push(line);
     } else if (UNDERLINE.test(line)) {
       parts.pop();

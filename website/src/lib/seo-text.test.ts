@@ -137,7 +137,7 @@ describe('leadParagraph', () => {
   it('keeps a paragraph above dashes that are too indented to underline it', () => {
     const prose = 'This paragraph explains how to configure the GraphQL endpoint.';
     const other = 'Yoga ships with a response cache plugin that reduces load.';
-    expect(leadParagraph(`${prose}\n    ---\n\n${other}`)).toContain(prose);
+    expect(leadParagraph(`${prose}\n    ---\n\n${other}`)).toBe(`${prose} ---`);
     expect(leadParagraph(`${prose}\n   ---\n\n${other}`)).toBe(other);
   });
 
