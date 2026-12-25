@@ -40,3 +40,91 @@ export function searchDescription(description: string, max = DESCRIPTION_MAX): s
   const words = head.slice(0, space > 0 ? space : max - 1).replace(/[\s,;:–—-]+$/, '');
   return `${words}…`;
 }
+
+const NOT_PROSE = /^(import|export)\s|^[#<>|{!:]|^[*+-]\s|^\d+[.)]\s|^\[[^\]]*\]:/;
+const RULE = /^ {0,3}([-*_])([ \t]*\1){2,}[ \t]*$/;
+const UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
+
+/**
+ * Splits a block without blank lines at its horizontal rules, which need none
+ * around them, and drops headings underlined with "-" or "=".
+ */
+function splitAtRules(block: string): string[] {
+  const parts: string[][] = [];
+  let part: string[] = [];
+  let prose = false;
+  let jsx = false;
+  for (const line of block.trim().split('\n')) {
+    if (part.length === 0) {
+      const opener = line.trim();
+      if (RULE.test(opener)) continue;
+      prose = !NOT_PROSE.test(opener);
+      jsx = /^[<{:]/.test(opener);
+      part.push(opener);
+      parts.push(part);
+    } else if (!prose) {
+      // An indented rule is part of the list. A block that opens with JSX or a
+      // directive is kept whole, so nothing inside it is taken for prose.
+      if (RULE.test(line) && !line.startsWith(' ') && !jsx) part = [];
+      else part.push(line);
+    } else if (UNDERLINE.test(line)) {
+      parts.pop();
+      part = [];
+    } else if (RULE.test(line)) part = [];
+    else part.push(line);
+  }
+  return parts.map(lines => lines.join('\n'));
+}
+
+/**
+ * The first prose paragraph of a Markdown or MDX body as plain text, for
+ * pages whose frontmatter has no description. Skips imports, code, headings,
+ * lists, tables, quotes, callouts and other JSX blocks, and paragraphs too
+ * short to describe anything or that only lead into a list or code ("…as
+ * follows:").
+ */
+export function leadParagraph(markdown: string, minLength = 40): string | undefined {
+  const blocks = markdown
+    .replace(/\r\n?/g, '\n')
+    .replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '\n')
+    .replace(/<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/g, '')
+    // A callout is an aside ("Check out the official example"), not a summary.
+    .replace(/<Callout\b[^>]*>[\s\S]*?<\/Callout>/g, '\n\n')
+    .split(/\n\s*\n/)
+    .flatMap(splitAtRules);
+  for (const block of blocks) {
+    if (NOT_PROSE.test(block)) continue;
+    const text = block
+      // Joins the lines first (a trailing backslash is a hard break), so
+      // emphasis that wraps onto the next line is stripped too.
+      .replace(/\\?\n\s*/g, ' ')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]*)\]\[[^\]]*\]/g, '$1')
+      .replace(/<[^>]+>/g, '')
+      .replace(/(\*\*|__)(.+?)\1/g, '$2')
+      .replace(/(?<![\w*])[*_](?=\S)(.+?)(?<=\S)[*_](?![\w*])/g, '$1')
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/\\([\\`*_{}[\]()#+\-.!])/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (text.length < minLength || text.endsWith(':')) continue;
+    return text;
+  }
+  return undefined;
+}
+
+/**
+ * leadParagraph for reference pages, which often open with a bare definition
+ * ("A local time string…"): puts the page's title in front of it, so the
+ * description says what is defined and sibling pages don't share one. A title
+ * that only comes up past the length limit is cut off, so it doesn't count.
+ */
+export function leadDefinition(title: string, markdown: string): string | undefined {
+  const lead = leadParagraph(markdown);
+  return lead &&
+    /^(?:An?|The) /.test(lead) &&
+    !lead.slice(0, DESCRIPTION_MAX).toLowerCase().includes(title.toLowerCase())
+    ? `${title}: ${lead}`
+    : lead;
+}
