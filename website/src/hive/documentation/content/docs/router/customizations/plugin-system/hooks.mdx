@@ -552,7 +552,8 @@ fatal but retries `4403` up to five times with increasing delays. Refusing the c
 
 The client and all plugins share the same
 [initialization deadline](/docs/router/subscriptions/websockets#connection_init_timeout).
-The router cancels unfinished hooks on timeout or disconnect. Registered `on_end` callbacks run
+If the deadline passes, the client disconnects or the connection starts closing, the router
+cancels the pending hook and skips the remaining ones. Registered `on_end` callbacks run
 in reverse plugin order when the connection closes, even if a later plugin rejected it.
 `end.acknowledged` tells you whether the router acknowledged the connection. `end.close` holds
 the first close frame with a code the router recorded, sent or received, or `None` if there
