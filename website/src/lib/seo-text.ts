@@ -41,6 +41,41 @@ export function searchDescription(description: string, max = DESCRIPTION_MAX): s
   return `${words}…`;
 }
 
+const NOT_PROSE = /^(import|export)\s|^[#<>|{!:]|^[*+-]\s|^\d+[.)]\s|^\[[^\]]*\]:/;
+const RULE = /^ {0,3}([-*_])([ \t]*\1){2,}[ \t]*$/;
+const UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
+
+/**
+ * Splits a block without blank lines at its horizontal rules, which need none
+ * around them, and drops headings underlined with "-" or "=".
+ */
+function splitAtRules(block: string): string[] {
+  const parts: string[][] = [];
+  let part: string[] = [];
+  let prose = false;
+  let jsx = false;
+  for (const line of block.trim().split('\n')) {
+    if (part.length === 0) {
+      const opener = line.trim();
+      if (RULE.test(opener)) continue;
+      prose = !NOT_PROSE.test(opener);
+      jsx = /^[<{:]/.test(opener);
+      part.push(opener);
+      parts.push(part);
+    } else if (!prose) {
+      // An indented rule is part of the list. A block that opens with JSX or a
+      // directive is kept whole, so nothing inside it is taken for prose.
+      if (RULE.test(line) && !line.startsWith(' ') && !jsx) part = [];
+      else part.push(line);
+    } else if (UNDERLINE.test(line)) {
+      parts.pop();
+      part = [];
+    } else if (RULE.test(line)) part = [];
+    else part.push(line);
+  }
+  return parts.map(lines => lines.join('\n'));
+}
+
 /**
  * The first prose paragraph of a Markdown or MDX body as plain text, for
  * pages whose frontmatter has no description. Skips imports, code, headings,
@@ -55,17 +90,11 @@ export function leadParagraph(markdown: string, minLength = 40): string | undefi
     .replace(/<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/g, '')
     // A callout is an aside ("Check out the official example"), not a summary.
     .replace(/<Callout\b[^>]*>[\s\S]*?<\/Callout>/g, '\n\n')
-    .split(/\n\s*\n/);
+    .split(/\n\s*\n/)
+    .flatMap(splitAtRules);
   for (const block of blocks) {
-    const first = block.trimStart();
-    if (
-      !first ||
-      /^(import|export)\s|^[#<>|{!:]|^[*+-]\s|^([*_-])(\s*\2){2,}\s*$|^\d+[.)]\s|^\[[^\]]*\]:/.test(
-        first,
-      )
-    )
-      continue;
-    const text = first
+    if (NOT_PROSE.test(block)) continue;
+    const text = block
       // Joins the lines first (a trailing backslash is a hard break), so
       // emphasis that wraps onto the next line is stripped too.
       .replace(/\\?\n\s*/g, ' ')

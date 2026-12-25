@@ -107,6 +107,59 @@ describe('leadParagraph', () => {
     );
   });
 
+  it('drops a rule with no blank line after it', () => {
+    const body = '---\nThis paragraph explains how to configure the GraphQL endpoint.';
+    expect(leadParagraph(body)).toBe(
+      'This paragraph explains how to configure the GraphQL endpoint.',
+    );
+  });
+
+  it('ends the text at a rule', () => {
+    const body = 'Yoga ships with a response cache plugin that reduces load.\n***\nAnother part.';
+    expect(leadParagraph(body)).toBe('Yoga ships with a response cache plugin that reduces load.');
+  });
+
+  it('goes on after a rule when the text above it is too short', () => {
+    const prose = 'Yoga ships with a response cache plugin that reduces load.';
+    expect(leadParagraph(`Too short.\n***\n${prose}`)).toBe(prose);
+  });
+
+  it('skips a heading underlined with "-" or "="', () => {
+    const heading = 'How to configure the GraphQL endpoint of your server';
+    const prose = 'Yoga ships with a response cache plugin that reduces load.';
+    for (const underline of ['---', '===', '-']) {
+      expect(leadParagraph(`${heading}\n${underline}\n${prose}`)).toBe(prose);
+      expect(leadParagraph(`${heading}\n${underline}\n\n${prose}`)).toBe(prose);
+    }
+    expect(leadParagraph(`${heading}\n---\n- ${prose}`)).toBeUndefined();
+  });
+
+  it('keeps a paragraph above dashes that are too indented to underline it', () => {
+    const prose = 'This paragraph explains how to configure the GraphQL endpoint.';
+    const other = 'Yoga ships with a response cache plugin that reduces load.';
+    expect(leadParagraph(`${prose}\n    ---\n\n${other}`)).toBe(`${prose} ---`);
+    expect(leadParagraph(`${prose}\n   ---\n\n${other}`)).toBe(other);
+  });
+
+  it('goes on after a rule that ends a list', () => {
+    const prose = 'Yoga ships with a response cache plugin that reduces load.';
+    expect(leadParagraph(`- Parent item\n---\n${prose}`)).toBe(prose);
+    expect(leadParagraph(`1. Parent item\n***\n${prose}`)).toBe(prose);
+  });
+
+  it('skips a list, JSX or indented block that contains a rule', () => {
+    const prose = 'Yoga ships with a response cache plugin that reduces load.';
+    for (const block of [
+      '<Example>\n---\nThis example contains a long line that is not the page summary.\n</Example>',
+      '- Parent item\n  ---\n  This list item describes how to configure the GraphQL endpoint.',
+      `***\n<Example>\n---\nThis example contains a long line, not the summary.\n</Example>`,
+      `    ${'-'.repeat(50)}`,
+      `    ${'-'.repeat(50)}\n    ${'-'.repeat(50)}`,
+    ]) {
+      expect(leadParagraph(`${block}\n\n${prose}`)).toBe(prose);
+    }
+  });
+
   it('strips emphasis and hard breaks that span lines', () => {
     const body = [
       'Prevents returning field suggestions and **leaking your',
