@@ -88,7 +88,7 @@ Compression trades CPU and memory for bandwidth. Each compressed connection allo
 
 ### Handshake timeout
 
-After opening a connection, the router sends `connection_init` and waits for the subgraph's `connection_ack`. A subgraph that doesn't answer within [`traffic_shaping.all.websocket.connection_ack_timeout`](/docs/router/configuration/traffic_shaping#websocketconnection_ack_timeout) is disconnected with the `4504` close code, and the operations waiting for the connection fail. It defaults to `10s` and can be overridden per subgraph:
+After opening a connection, the router sends `connection_init` and waits for the subgraph's `connection_ack`. A subgraph that doesn't answer within [`traffic_shaping.all.websocket.connection_ack_timeout`](/docs/router/configuration/traffic_shaping#websocketconnection_ack_timeout) is disconnected with the `4504` close code, and the operations waiting for the connection fail. A client whose subscription was waiting is [disconnected with `4503`](#close_on_retryable_error) by default. The timeout defaults to `10s` and can be overridden per subgraph:
 
 ```yaml
 traffic_shaping:
@@ -126,6 +126,7 @@ websocket:
     persist: false
     upgrade: []
   permessage_deflate: false
+  close_on_retryable_error: true
   connection_init_timeout: 10s
   heartbeat:
     interval: 5s
@@ -233,6 +234,44 @@ websocket:
 ```
 
 Compression trades CPU and memory for bandwidth. Each compressed connection allocates its own compressor and decompressor, which use about 420KiB together.
+
+#### `close_on_retryable_error`
+
+By default (`true`), the router closes the client's connection when a [subscription fails](/docs/router/subscriptions#subscription-errors) in a way that reconnecting can fix. [`graphql-ws`](#graphql-ws) then reconnects and starts the operations again, while it treats an operation's `error` message as final.
+
+Set this option to `false` to send the failure to the operation and keep the connection open:
+
+```yaml
+websocket:
+  enabled: true
+  close_on_retryable_error: false
+```
+
+Consider `false` when:
+
+- Your clients don't reconnect on their own. Apollo iOS and Apollo Kotlin don't by default, so one failure ends every operation on the connection. You can also turn on reconnecting in the client.
+- Clients send mutations over WebSockets. `graphql-ws` sends running mutations again after it reconnects, which can apply them twice.
+- One failing subscription shouldn't interrupt the others on its connection, for example when a subgraph stays down or a user isn't allowed to subscribe.
+
+| Close code | When the router closes the client connection |
+| --- | --- |
+| `4503` | A subscription loses its subgraph connection, the subgraph is unavailable, an HTTP callback heartbeat times out, or no usable supergraph is available (including after [retirement](/docs/router/subscriptions#supergraph-retirement)). |
+| `4503` | The operation fails with `408`, `429` or a `5xx` status. |
+| `4403` | The operation fails with `401` or `403`. The client can reconnect with fresh credentials. |
+
+The status rules apply when a subgraph refuses a subscription (including the WebSocket upgrade) or a plugin or coprocessor ends an operation before its query plan runs. They also apply when a subgraph closes its WebSocket with a code from `4400` to `4599`, even after the subscription started: subtract `4000` to get the status (`4403` means `403`). Any other lost subgraph connection causes `4503`.
+
+A failed [JWT check](/docs/router/security/jwt-authentication) doesn't depend on this option. It always sends the operation's `error` message and closes the connection with `4403`.
+
+If the router's own request to a coprocessor fails, connection errors, timeouts, response body read failures, `408`, `429` and `5xx` also cause a `4503` close. A coprocessor refusing the router's credentials doesn't cause a `4403` close.
+
+A `400` response, a malformed SSE or multipart event, or a subgraph's own `error` message still ends only that operation. Once a query or mutation has run, its result doesn't trigger a close, even if it has subgraph errors or a plugin changes its status.
+
+<Callout type="warning">
+
+Closing ends **every operation on the connection**, and the router ignores operations the client sends afterwards. Retrying an in-flight mutation can apply it twice. `graphql-ws` retries both close codes and resets its retry count on every `connection_ack`. If the failure persists after each acknowledgement, the client can keep reconnecting every few seconds indefinitely.
+
+</Callout>
 
 #### `connection_init_timeout`
 

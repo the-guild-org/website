@@ -524,6 +524,9 @@ failures. Responses with any other status code (including other 4xx/5xx codes) a
 successes from the circuit breaker's perspective. When omitted in a per-subgraph override, the
 value falls back to the global configuration.
 
+This also applies when a subgraph refuses a subscription or a WebSocket connection. See [how the breaker counts subscription
+setup failures and WebSocket close codes](/docs/router/guides/performance-tuning#subscription-behaviour).
+
 Each entry may be either:
 
 - **An exact HTTP status code**, given as an integer or its string form: `500`, `503`, `"503"`.
@@ -549,7 +552,8 @@ traffic_shaping:
   surfaced to the client. The breaker counts it as a failure for trip-evaluation
   purposes only, it does not alter the response. This preserves the pre-existing
   behavior of the router for subgraphs that legitimately return error status
-  codes.
+  codes. A refused subscription has no response to surface, so it fails with a
+  [subscription error](/docs/router/subscriptions#subscription-errors).
 </Callout>
 
 **Example: global circuit breaker with a per-subgraph override**
@@ -982,10 +986,12 @@ How long the router waits for a WebSocket-enabled subgraph to answer its `connec
 per-subgraph override, the value falls back to the one in `all`.
 
 A subgraph that doesn't answer in time is disconnected with the `4504` close code, and the
-operations waiting for the connection fail with `SUBGRAPH_WEBSOCKET_HANDSHAKE_FAILURE`. The next
-operation that needs a WebSocket opens a new connection. Subgraphs that authenticate the connection
-in `connection_init` can take a while to answer when many connections open at once, like after a
-deployment. For queries and mutations, [`request_timeout`](#request_timeout) also covers the wait
+operations waiting for the connection fail with `SUBGRAPH_WEBSOCKET_HANDSHAKE_FAILURE`. For a
+subscription over a client WebSocket, the router
+[closes the client's connection](/docs/router/subscriptions/websockets#close_on_retryable_error)
+with `4503` by default instead. The next operation that needs a WebSocket opens a new connection.
+Subgraphs that authenticate the connection in `connection_init` can take a while to answer when many
+connections open at once, like after a deployment. For queries and mutations, [`request_timeout`](#request_timeout) also covers the wait
 for `connection_ack` and can expire first.
 
 This is separate from

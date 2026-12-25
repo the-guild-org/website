@@ -287,8 +287,10 @@ Without a selected supergraph:
 
 - GraphQL requests return HTTP `503` with the `NO_SUPERGRAPH_AVAILABLE` error code.
 - Readiness returns HTTP `503`.
-- WebSocket upgrades are accepted, then closed with `No supergraph available yet` so browser clients
-  can observe the reason.
+- WebSocket upgrades are accepted, and the router closes the connection with `4503` when the client
+  starts an operation. With
+  [`websocket.close_on_retryable_error`](/docs/router/subscriptions/websockets#close_on_retryable_error)
+  off, the operation fails with `SERVICE_UNAVAILABLE` instead.
 
 See [Selecting a supergraph in `on_http_request`](/docs/router/customizations/plugin-system/hooks#select-a-supergraph-for-the-request)
 and the
