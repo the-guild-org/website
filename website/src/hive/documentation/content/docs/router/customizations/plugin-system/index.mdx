@@ -225,9 +225,11 @@ The `payload.context` API is simple:
 
 Drop a guard before you write to the context again.
 
-On a WebSocket connection, operations can read what `on_http_request` stored for the upgrade request and
-what [`on_websocket_connection_init`](/docs/router/customizations/plugin-system/hooks#on_websocket_connection_init)
-stored.
+On a WebSocket connection, each operation has its own context. `get_ref` also finds what
+`on_http_request` stored for the upgrade request and what
+[`on_websocket_connection_init`](/docs/router/customizations/plugin-system/hooks#on_websocket_connection_init)
+stored. `get_mut` only finds what the operation itself inserted. Inserting a type the connection already
+stored hides the connection's value for that operation, other operations still see it.
 
 ## A Simple Plugin Example
 
