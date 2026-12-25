@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { articleDateModified } from './git-dates';
+import { articleDateModified, CONTENT_LINE } from './git-dates';
 
 describe('articleDateModified', () => {
   it('uses the published date when the file has no history', () => {
@@ -35,5 +35,15 @@ describe('articleDateModified', () => {
 
   it('returns nothing for a date it cannot read', () => {
     expect(articleDateModified(undefined, 'Invalid Date')).toBeUndefined();
+  });
+});
+
+describe('CONTENT_LINE', () => {
+  it('matches every changed line except seoTitle', () => {
+    const line = new RegExp(CONTENT_LINE);
+    expect(line.test("seoTitle: 'Shorter title'")).toBe(false);
+    for (const text of ['title: A', 'searchable: true', 'see the docs', 'seo: x', '  indented']) {
+      expect(line.test(text)).toBe(true);
+    }
   });
 });

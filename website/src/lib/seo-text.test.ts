@@ -107,6 +107,13 @@ describe('leadParagraph', () => {
     );
   });
 
+  it('drops a rule with no blank line after it', () => {
+    const body = '---\nThis paragraph explains how to configure the GraphQL endpoint.';
+    expect(leadParagraph(body)).toBe(
+      'This paragraph explains how to configure the GraphQL endpoint.',
+    );
+  });
+
   it('strips emphasis and hard breaks that span lines', () => {
     const body = [
       'Prevents returning field suggestions and **leaking your',

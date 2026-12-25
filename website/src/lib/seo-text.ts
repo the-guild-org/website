@@ -55,15 +55,12 @@ export function leadParagraph(markdown: string, minLength = 40): string | undefi
     .replace(/<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/g, '')
     // A callout is an aside ("Check out the official example"), not a summary.
     .replace(/<Callout\b[^>]*>[\s\S]*?<\/Callout>/g, '\n\n')
+    // A rule ends the block above it even without a blank line around it.
+    .replace(/^ {0,3}([-*_])([ \t]*\1){2,}[ \t]*$/gm, '\n')
     .split(/\n\s*\n/);
   for (const block of blocks) {
     const first = block.trimStart();
-    if (
-      !first ||
-      /^(import|export)\s|^[#<>|{!:]|^[*+-]\s|^([*_-])(\s*\2){2,}\s*$|^\d+[.)]\s|^\[[^\]]*\]:/.test(
-        first,
-      )
-    )
+    if (!first || /^(import|export)\s|^[#<>|{!:]|^[*+-]\s|^\d+[.)]\s|^\[[^\]]*\]:/.test(first))
       continue;
     const text = first
       // Joins the lines first (a trailing backslash is a hard break), so

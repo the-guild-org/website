@@ -16,6 +16,13 @@ import { parseNameLog } from '../../scripts/lib/content-dates.ts';
  * mistaken for the commit that added it. */
 export type FileDates = { published: string; modified: string; commits: number };
 
+/**
+ * Matches a changed line other than `seoTitle:`. That field only shortens the
+ * <title>, so a commit that touches nothing else did not modify the article.
+ * (git's -G has no lookahead, hence the letter by letter spelling.)
+ */
+export const CONTENT_LINE = '^([^s]|s[^e]|se[^o]|seo[^T])';
+
 const cache = new Map<string, Map<string, FileDates>>();
 
 function readDir(dir: string): Map<string, FileDates> {
@@ -38,6 +45,7 @@ function readDir(dir: string): Map<string, FileDates> {
         '--name-only',
         '--diff-merges=dense-combined',
         '--no-renames',
+        `-G${CONTENT_LINE}`,
         '--',
         dir,
       ],
