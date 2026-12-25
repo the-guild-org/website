@@ -115,6 +115,14 @@ The WebSocket upgrade request itself is a regular HTTP request. It goes through 
 
 Because operations are processed as synthetic HTTP requests, they share the same fingerprint space as regular HTTP requests. A query sent over WebSocket can deduplicate with the same query sent over HTTP, and a WebSocket subscription can deduplicate with the same subscription started over SSE (when the `Accept` header is excluded from the fingerprint). See [Inbound Deduplication](/docs/router/guides/performance-tuning#inbound-deduplication) for details.
 
+### Cancelling Operations
+
+A client can send `complete` to cancel an operation at any stage, including while plugins run or a query or mutation executes. The router sends nothing more for that operation. Clients that share it through deduplication still get their results.
+
+Cancelling a mutation can stop it partway. Changes its subgraphs already made aren't rolled back. Disconnecting without `complete` ends subscriptions, but lets running queries and mutations finish.
+
+Each running operation needs its own `id`. Reusing one closes the connection with `4409`. The `id` is free again once the client sends or receives `complete`.
+
 ### Configuration
 
 ```yaml
