@@ -116,23 +116,65 @@ if (deadDestinations.length > 0) {
   );
 }
 
-const MARKER =
-  '# Generated from website/src/hive/documentation/redirects.ts. Do not edit manually.';
+/**
+ * Cloudflare switches to dynamic mode at the first `*` / `:placeholder`.
+ * Insert Hive statics before the first wildcard (e.g. Mesh splats in
+ * public/_redirects); append Hive wildcards after the last dynamic rule.
+ * Re-runs replace these blocks instead of appending past Mesh wildcards
+ * (which would put static Hive rules after the first splat and fail
+ * postbuild:codegen).
+ */
+const START = '# Generated from website/src/hive/documentation/redirects.ts. Do not edit manually.';
+const END = '# End of Hive generated redirects';
+const START_DYNAMIC =
+  '# Hive generated wildcard redirects (from website/src/hive/documentation/redirects.ts)';
+const END_DYNAMIC = '# End of Hive generated wildcard redirects';
 
-const hiveBlock = [
-  MARKER,
-  ...redirects.map(({ source, destination, status }) => `${source} ${destination} ${status}`),
-  '',
-].join('\n');
+const isRule = (line: string) => line.trim() !== '' && !line.startsWith('#');
+const isDynamic = (line: string) => /[*:]/.test(line.split(/\s+/)[0]!);
 
-// astro build copies website/public/_redirects (main-site rules) into dist;
-// keep it and append the Hive block after it. Stripping from the marker
-// makes re-runs idempotent.
+const hiveRules = redirects.map(
+  ({ source, destination, status }) => `${source} ${destination} ${status}`,
+);
+const staticBlock = [START, ...hiveRules.filter(rule => !isDynamic(rule)), END];
+const dynamicBlock = [START_DYNAMIC, ...hiveRules.filter(isDynamic), END_DYNAMIC];
+
 const existing = await readFile(outputFile, 'utf8').catch(() => '');
-const mainSiteRules = existing.split(MARKER)[0]!.replace(/\n+$/, '');
-const contents = mainSiteRules ? `${mainSiteRules}\n\n${hiveBlock}` : hiveBlock;
+const lines = existing.split('\n');
+
+// Drop prior Hive blocks (new markers). Also drop the legacy single-MARKER
+// append that ran through EOF so Mesh wildcards are not discarded on upgrade.
+for (const [start, end] of [
+  [START, END],
+  [START_DYNAMIC, END_DYNAMIC],
+] as const) {
+  const from = lines.indexOf(start);
+  const to = lines.indexOf(end);
+  if (from !== -1 && to > from) lines.splice(from, to - from + 1);
+}
+const legacyStart = lines.indexOf(START);
+if (legacyStart !== -1 && lines.indexOf(END) === -1) {
+  lines.splice(legacyStart);
+}
+
+const firstDynamic = lines.findIndex(line => isRule(line) && isDynamic(line));
+lines.splice(firstDynamic === -1 ? lines.length : firstDynamic, 0, ...staticBlock);
+while (lines.length > 0 && lines[lines.length - 1]!.trim() === '') lines.pop();
+lines.push(...dynamicBlock, '');
+
+const ruleLines = lines.filter(isRule);
+const firstDynamicIndex = ruleLines.findIndex(isDynamic);
+const misplaced =
+  firstDynamicIndex === -1 ? [] : ruleLines.slice(firstDynamicIndex).filter(l => !isDynamic(l));
+if (misplaced.length > 0) {
+  throw new Error(
+    `_redirects has ${misplaced.length} static rule(s) after the first wildcard rule; Cloudflare would count them as dynamic and drop the file past 100:\n${misplaced.slice(0, 5).join('\n')}`,
+  );
+}
 
 await mkdir(outputDirectory, { recursive: true });
-await writeFile(outputFile, contents);
+await writeFile(outputFile, lines.join('\n'));
 
-console.log(`Generated ${redirects.length} redirects in ${outputFile}`);
+console.log(
+  `Generated ${redirects.length} Hive redirects (${staticBlock.length - 2} static, ${dynamicBlock.length - 2} wildcard) in ${outputFile}`,
+);
