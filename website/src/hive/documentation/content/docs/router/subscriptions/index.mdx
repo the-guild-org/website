@@ -195,7 +195,7 @@ the Multipart HTTP subscription protocol (`subscriptionSpec`) and sends a query 
 
 Errors resolving individual fields travel with the event's data and don't end the subscription. If the subscription itself fails, for example because a subgraph disconnects or an [HTTP callback](/docs/router/subscriptions/http-callback) completes with errors or misses its heartbeat, the router ends the stream:
 
-- **WebSockets** - The router sends an `error` message for the operation, with no `complete` after it. For failures a reconnect can fix, you can [close the connection instead](/docs/router/subscriptions/websockets#close_on_retryable_error).
+- **WebSockets** - For failures a reconnect can fix, the router [closes the connection](/docs/router/subscriptions/websockets#close_on_retryable_error) by default. For all others, it sends an `error` message for the operation, with no `complete` after it.
 - **SSE and multipart** - The final GraphQL result is `{"errors":[...]}`, without a `data` field. SSE sends it in a `next` event followed by `complete`. Apollo Multipart HTTP wraps it in `payload`.
 
 ## Deduplication
