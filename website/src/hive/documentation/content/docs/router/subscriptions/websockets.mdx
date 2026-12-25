@@ -271,7 +271,7 @@ Consider `false` when:
 
 The status rules apply when a subgraph refuses a subscription (including the WebSocket upgrade) or a plugin or coprocessor ends an operation before its query plan runs. A plugin can also refuse a subscription in [`on_subgraph_execute`](/docs/router/customizations/plugin-system/hooks#subscription-setup). The rules also apply when a subgraph closes its WebSocket with a code from `4400` to `4599`, even after the subscription started: subtract `4000` to get the status (`4403` means `403`). Any other lost subgraph connection causes `4503`.
 
-A failed [JWT check](/docs/router/security/jwt-authentication) doesn't depend on this option. It always sends the operation's `error` message and closes the connection with `4403`.
+A failed [JWT check](/docs/router/security/jwt-authentication) doesn't depend on this option. It always sends the operation's `error` message and closes the connection with `4403`. The option also doesn't affect plugins that refuse a connection in [`on_websocket_connection_init`](/docs/router/customizations/plugin-system/hooks#on_websocket_connection_init), before `connection_ack`.
 
 If the router's own request to a coprocessor fails, connection errors, timeouts, response body read failures, `408`, `429` and `5xx` also cause a `4503` close. A coprocessor refusing the router's credentials doesn't cause a `4403` close.
 
