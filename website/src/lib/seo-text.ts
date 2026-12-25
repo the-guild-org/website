@@ -56,14 +56,21 @@ export function leadParagraph(markdown: string, minLength = 40): string | undefi
     // A callout is an aside ("Check out the official example"), not a summary.
     .replace(/<Callout\b[^>]*>[\s\S]*?<\/Callout>/g, '\n\n')
     .split(/\n\s*\n/);
-  for (const block of blocks) {
-    // A rule needs no blank line around it: drop the ones a block starts with,
-    // and below end its text at the next one.
-    const first = block.trim().replace(/^(?:([-*_])(?:[ \t]*\1){2,}[ \t]*(?:\n\s*|$))+/, '');
+  while (blocks.length > 0) {
+    // A rule needs no blank line around it, so a block can start with one.
+    const first = (blocks.shift() ?? '')
+      .trim()
+      .replace(/^(?:([-*_])(?:[ \t]*\1){2,}[ \t]*(?:\n\s*|$))+/, '');
     if (!first || /^(import|export)\s|^[#<>|{!:]|^[*+-]\s|^\d+[.)]\s|^\[[^\]]*\]:/.test(first))
       continue;
-    const text = first
-      .replace(/\n[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*(?:\n[\s\S]*)?$/, '')
+    // Or have one further down. A plain "---" or "===" there underlines the text
+    // above it, which makes that a heading. What follows is a block of its own.
+    const split = /^([\s\S]+?)\n[ \t]*(=+|-+|([-*_])(?:[ \t]*\3){2,})[ \t]*(?:\n([\s\S]*))?$/.exec(
+      first,
+    );
+    if (split?.[4]) blocks.unshift(split[4]);
+    if (split && /^(?:=+|-+)$/.test(split[2] ?? '')) continue;
+    const text = (split?.[1] ?? first)
       // Joins the lines first (a trailing backslash is a hard break), so
       // emphasis that wraps onto the next line is stripped too.
       .replace(/\\?\n\s*/g, ' ')

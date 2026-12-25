@@ -119,6 +119,21 @@ describe('leadParagraph', () => {
     expect(leadParagraph(body)).toBe('Yoga ships with a response cache plugin that reduces load.');
   });
 
+  it('goes on after a rule when the text above it is too short', () => {
+    const prose = 'Yoga ships with a response cache plugin that reduces load.';
+    expect(leadParagraph(`Too short.\n***\n${prose}`)).toBe(prose);
+  });
+
+  it('skips a heading underlined with "-" or "="', () => {
+    const heading = 'How to configure the GraphQL endpoint of your server';
+    const prose = 'Yoga ships with a response cache plugin that reduces load.';
+    for (const underline of ['---', '===', '-']) {
+      expect(leadParagraph(`${heading}\n${underline}\n${prose}`)).toBe(prose);
+      expect(leadParagraph(`${heading}\n${underline}\n\n${prose}`)).toBe(prose);
+    }
+    expect(leadParagraph(`${heading}\n---\n- ${prose}`)).toBeUndefined();
+  });
+
   it('skips a list, JSX or indented block that contains a rule', () => {
     const prose = 'Yoga ships with a response cache plugin that reduces load.';
     for (const block of [
