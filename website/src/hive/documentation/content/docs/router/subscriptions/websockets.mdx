@@ -88,7 +88,7 @@ Compression trades CPU and memory for bandwidth. Each compressed connection allo
 
 ### Handshake timeout
 
-After opening a connection, the router sends `connection_init` and waits for the subgraph's `connection_ack`. A subgraph that doesn't answer within [`traffic_shaping.all.websocket.connection_ack_timeout`](/docs/router/configuration/traffic_shaping#websocketconnection_ack_timeout) is disconnected with the `4504` close code, and the operations waiting for the connection fail. It defaults to `10s` and can be overridden per subgraph:
+After opening a connection, the router sends `connection_init` and waits for the subgraph's `connection_ack`. A subgraph that doesn't answer within [`traffic_shaping.all.websocket.connection_ack_timeout`](/docs/router/configuration/traffic_shaping#websocketconnection_ack_timeout) is disconnected with the `4504` close code, and the operations waiting for the connection fail. With [`close_on_retryable_error`](#close_on_retryable_error), a client whose subscription was waiting is disconnected with `4503`. The timeout defaults to `10s` and can be overridden per subgraph:
 
 ```yaml
 traffic_shaping:
@@ -123,7 +123,7 @@ A client can send `complete` to cancel an operation at any stage, including whil
 
 Cancelling a mutation can stop it partway. Changes its subgraphs already made aren't rolled back. Disconnecting without `complete` ends subscriptions, but lets running queries and mutations finish.
 
-Each running operation needs its own `id`. Reusing one closes the connection with `4409`. The `id` is free again once the client sends or receives `complete`.
+Each running operation needs its own `id`. Reusing one closes the connection with `4409`. The `id` is free again once the client sends or receives `complete`, or receives an `error` for it.
 
 ### Configuration
 
@@ -261,7 +261,9 @@ websocket:
 | `4503` | The operation fails with `408`, `429` or a `5xx` status. |
 | `4403` | The operation fails with `401` or `403`. The client can reconnect with fresh credentials. |
 
-The status rules apply when a subgraph refuses a subscription (including the WebSocket upgrade) or a plugin or coprocessor ends an operation before its query plan runs. For a subgraph close code from `4400` to `4599`, subtract `4000` to get the status (`4403` means `403`).
+The status rules apply when a subgraph refuses a subscription (including the WebSocket upgrade) or a plugin or coprocessor ends an operation before its query plan runs. They also apply when a subgraph closes its WebSocket with a code from `4400` to `4599`, even after the subscription started: subtract `4000` to get the status (`4403` means `403`). Any other lost subgraph connection causes `4503`.
+
+A failed [JWT check](/docs/router/security/jwt-authentication) doesn't depend on this option. It always sends the operation's `error` message and closes the connection with `4403`.
 
 If the router's own request to a coprocessor fails, connection errors, timeouts, response body read failures, `408`, `429` and `5xx` also cause a `4503` close. A coprocessor refusing the router's credentials doesn't cause a `4403` close.
 

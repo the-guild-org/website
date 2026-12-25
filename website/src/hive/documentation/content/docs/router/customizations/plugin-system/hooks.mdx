@@ -32,7 +32,8 @@ flowchart TB
       G --> H([on_query_plan])
       H --> J([on_execute])
       J -.->|"per error"| GE([on_graphql_error])
-      J -->|"query or mutation fetch, or subscription setup"| K([on_subgraph_execute])
+      J -->|"query or mutation fetch"| K([on_subgraph_execute])
+      H -->|"subscription setup"| K
       K -->|"HTTP fetch only"| L([on_subgraph_http_request])
       L --> K
       K --> J
@@ -1387,7 +1388,8 @@ async fn on_subgraph_execute<'exec>(
 #### Subscription setup
 
 `payload.is_subscription` is `true` when the router is about to call the executor's `subscribe`
-method and `false` for calls to `execute`.
+method and `false` for calls to `execute`. The [`on_execute`](#on_execute) hook doesn't run for
+subscriptions.
 Operations on one client WebSocket share the request and plugin contexts, so use one identity per
 connection and check `payload.is_subscription` rather than the operation kind in the context.
 
@@ -1398,7 +1400,8 @@ connection and check `payload.is_subscription` rather than the operation kind in
   directly. The router runs earlier plugins' `on_end` callbacks on that answer, resolves the rest
   of the plan, sends one event and completes. The answer's errors are
   [masked](/docs/router/security/error-masking) like subgraph errors, so by default clients see
-  the error code but not your message. For a stream from an executor, `on_end` doesn't run.
+  the error code but not your message. The HTTP status you pass to `end_with_graphql_error` isn't
+  used. For a stream from an executor, `on_end` doesn't run.
 - The hook doesn't run for the fetches that resolve each event or a plugin's answer. For example,
   a header you add to the subscription request won't apply to those fetches.
 - If a WebSocket client [cancels the operation](/docs/router/subscriptions/websockets#cancelling-operations)
@@ -1414,6 +1417,7 @@ disable reuse for that subgraph.
 
 With [inbound deduplication](/docs/router/guides/performance-tuning#inbound-deduplication), the
 router runs the hook only for the first client. Matching clients share its headers and executor.
+If that client cancels during setup, a waiting client takes over and the hook runs again.
 If the hook answers directly, every client that joined during setup receives the answer once.
 Later requests run the hook again. [Partition deduplication](#add-a-custom-dedupe-partition)
 before this hook if clients shouldn't share a subscription.
