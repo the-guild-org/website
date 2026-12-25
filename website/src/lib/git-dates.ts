@@ -19,9 +19,11 @@ export type FileDates = { published: string; modified: string; commits: number }
 /**
  * Matches a changed line other than `seoTitle:`. That field only shortens the
  * <title>, so a commit that touches nothing else did not modify the article.
- * (git's -G has no lookahead, hence the letter by letter spelling.)
+ * git's -G has no lookahead, hence the letter by letter spelling. It tests each
+ * line with its newline, so a changed blank line is a newline at the start; `$`
+ * would match after the newline of every line.
  */
-export const CONTENT_LINE = '^([^s]|s[^e]|se[^o]|seo[^T])';
+export const CONTENT_LINE = '^([^s]|s[^e]|se[^o]|seo[^T]|\n)';
 
 const cache = new Map<string, Map<string, FileDates>>();
 

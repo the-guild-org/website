@@ -114,6 +114,22 @@ describe('leadParagraph', () => {
     );
   });
 
+  it('ends the text at a rule', () => {
+    const body = 'Yoga ships with a response cache plugin that reduces load.\n***\nAnother part.';
+    expect(leadParagraph(body)).toBe('Yoga ships with a response cache plugin that reduces load.');
+  });
+
+  it('skips a list, JSX or indented block that contains a rule', () => {
+    const prose = 'Yoga ships with a response cache plugin that reduces load.';
+    for (const block of [
+      '<Example>\n---\nThis example contains a long line that is not the page summary.\n</Example>',
+      '- Parent item\n  ---\n  This list item describes how to configure the GraphQL endpoint.',
+      `    ${'-'.repeat(50)}`,
+    ]) {
+      expect(leadParagraph(`${block}\n\n${prose}`)).toBe(prose);
+    }
+  });
+
   it('strips emphasis and hard breaks that span lines', () => {
     const body = [
       'Prevents returning field suggestions and **leaking your',

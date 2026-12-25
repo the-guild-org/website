@@ -40,10 +40,11 @@ describe('articleDateModified', () => {
 
 describe('CONTENT_LINE', () => {
   it('matches every changed line except seoTitle', () => {
-    const line = new RegExp(CONTENT_LINE);
-    expect(line.test("seoTitle: 'Shorter title'")).toBe(false);
-    for (const text of ['title: A', 'searchable: true', 'see the docs', 'seo: x', '  indented']) {
-      expect(line.test(text)).toBe(true);
+    // As git does: "^" matches after a newline, and the line includes its own.
+    const line = new RegExp(CONTENT_LINE, 'm');
+    expect(line.test("seoTitle: 'Shorter title'\n")).toBe(false);
+    for (const text of ['title: A', 'searchable: true', 'see the docs', 'seo: x', '  a', '']) {
+      expect(line.test(`${text}\n`)).toBe(true);
     }
   });
 });

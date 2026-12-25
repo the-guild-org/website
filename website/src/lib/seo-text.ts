@@ -55,14 +55,15 @@ export function leadParagraph(markdown: string, minLength = 40): string | undefi
     .replace(/<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/g, '')
     // A callout is an aside ("Check out the official example"), not a summary.
     .replace(/<Callout\b[^>]*>[\s\S]*?<\/Callout>/g, '\n\n')
-    // A rule ends the block above it even without a blank line around it.
-    .replace(/^ {0,3}([-*_])([ \t]*\1){2,}[ \t]*$/gm, '\n')
     .split(/\n\s*\n/);
   for (const block of blocks) {
-    const first = block.trimStart();
+    // A rule needs no blank line around it: drop the ones a block starts with,
+    // and below end its text at the next one.
+    const first = block.trim().replace(/^(?:([-*_])(?:[ \t]*\1){2,}[ \t]*(?:\n\s*|$))+/, '');
     if (!first || /^(import|export)\s|^[#<>|{!:]|^[*+-]\s|^\d+[.)]\s|^\[[^\]]*\]:/.test(first))
       continue;
     const text = first
+      .replace(/\n[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*(?:\n[\s\S]*)?$/, '')
       // Joins the lines first (a trailing backslash is a hard break), so
       // emphasis that wraps onto the next line is stripped too.
       .replace(/\\?\n\s*/g, ' ')
