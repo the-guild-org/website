@@ -30,8 +30,8 @@ flowchart TB
       G --> H([on_query_plan])
       H --> J([on_execute])
       J -.->|"per error"| GE([on_graphql_error])
-      J -->|"per subgraph call"| K([on_subgraph_execute])
-      K --> L([on_subgraph_http_request])
+      J -->|"query or mutation fetch, or subscription setup"| K([on_subgraph_execute])
+      K -->|"HTTP fetch only"| L([on_subgraph_http_request])
       L --> K
       K --> J
       J -->|"response"| A
@@ -1259,12 +1259,9 @@ async fn on_execute<'exec>(
 
 ### `on_subgraph_execute`
 
-This hook is called during the preparation process of every subgraph request, based on the query
-plan. At this stage, the subgraph name, the execution request to be sent, and other contextual
-information are available.
-
-Plugins can use this hook to control the planning process of subgraph requests, replace or modify a
-subgraph response, pass custom data to subgraphs, and handle custom execution transports.
+This hook runs before each query or mutation fetch and once when the router sets up a
+[subscription](#subscription-setup) with a subgraph. You can change the request, replace the
+executor or answer without contacting the subgraph.
 
 Unlike the `on_subgraph_http_request` hook, this hook does not yet have the complete HTTP request to
 be sent to the subgraph.
@@ -1276,12 +1273,42 @@ async fn on_subgraph_execute<'exec>(
     ) -> OnSubgraphExecuteStartHookResult<'exec>
 ```
 
+#### Subscription setup
+
+`payload.is_subscription` is `true` when the router is about to call the executor's `subscribe`
+method and `false` for calls to `execute`.
+Operations on one client WebSocket share the request and plugin contexts, so use one identity per
+connection and check `payload.is_subscription` rather than the operation kind in the context.
+
+- Change `payload.execution_request` to modify the subscription request. To supply your own event
+  stream, replace `payload.executor`. The router must be able to resolve the endpoint and build
+  the original executor before the hook runs.
+- Return `payload.end_with_response(...)` or `payload.end_with_graphql_error(...)` to answer
+  directly. The router runs earlier plugins' `on_end` callbacks on that answer, resolves the rest
+  of the plan, sends one event and completes. The answer's errors are
+  [masked](/docs/router/security/error-masking) like subgraph errors, so by default clients see
+  the error code but not your message. For a stream from an executor, `on_end` doesn't run.
+- The hook doesn't run for the fetches that resolve each event or a plugin's answer. For example,
+  a header you add to the subscription request won't apply to those fetches.
+
+With [WebSocket connection reuse](/docs/router/configuration/traffic_shaping#websocketreuse_connections),
+only the operation that opens a subgraph connection sends its headers in `connection_init`. The
+router computes `payload.execution_request.connection_fingerprint` before this hook and looks up
+the connection afterwards. If you add per-user headers here, hash the original fingerprint
+together with the user ID and set the result with `ConnectionFingerprint::from_hash`. Alternatively,
+disable reuse for that subgraph.
+
+With [inbound deduplication](/docs/router/guides/performance-tuning#inbound-deduplication), the
+router runs the hook only for the first client. Matching clients share its headers and executor.
+If the hook answers directly, every client that joined during setup receives the answer once.
+Later requests run the hook again. [Partition deduplication](#add-a-custom-dedupe-partition)
+before this hook if clients shouldn't share a subscription.
+
 #### Usage Examples
 
 **Add a header to the subgraph request**
 
-Mutate `payload.execution_request.headers` to inject custom headers into every request sent to a
-subgraph before it is dispatched.
+Mutate `payload.execution_request.headers` to add a header before dispatching the request.
 
 ```rust
 async fn on_subgraph_execute<'exec>(
@@ -1314,7 +1341,7 @@ async fn on_subgraph_execute<'exec>(
 }
 ```
 
-**Count subgraph calls per request**
+**Count subgraph calls for a query or mutation**
 
 Use context to track how many subgraph calls were made during a single GraphQL request and log the
 total in `on_end`.
@@ -1336,17 +1363,19 @@ async fn on_subgraph_execute<'exec>(
 
 #### Payload API Reference
 
-- [`OnSubgraphExecuteStartHookPayload`](https://github.com/graphql-hive/router/blob/main/lib/executor/src/plugins/hooks/on_subgraph_execute.rs#:~:text=struct%20OnSubgraphExecuteStartHookPayload)
-- [`OnSubgraphExecuteEndHookPayload`](https://github.com/graphql-hive/router/blob/main/lib/executor/src/plugins/hooks/on_subgraph_execute.rs#:~:text=struct%20OnSubgraphExecuteEndHookPayload)
+- [`OnSubgraphExecuteStartHookPayload`](https://github.com/graphql-hive/router/blob/main/bin/router/src/executor/plugins/hooks/on_subgraph_execute.rs#:~:text=struct%20OnSubgraphExecuteStartHookPayload)
+- [`OnSubgraphExecuteEndHookPayload`](https://github.com/graphql-hive/router/blob/main/bin/router/src/executor/plugins/hooks/on_subgraph_execute.rs#:~:text=struct%20OnSubgraphExecuteEndHookPayload)
 
 #### Plugin Examples
 
 - [`context_data`](https://github.com/graphql-hive/router/blob/main/plugin_examples/context_data/src/plugin.rs#:~:text=fn%20on_subgraph_execute)
+- [`subscription_event_limit`](https://github.com/graphql-hive/router/blob/main/plugin_examples/subscription_event_limit/src/plugin.rs#:~:text=fn%20on_subgraph_execute)
 
 ### `on_subgraph_http_request`
 
-This hook is called during the actual HTTP call made to the subgraph. In this hook, you have access
-to the full HTTP request that will be sent to the subgraph.
+This hook gives you access to the full HTTP request for a query or mutation fetch. It doesn't
+run when the router subscribes to a subgraph, even over HTTP. Use
+[`on_subgraph_execute`](#subscription-setup) instead.
 
 Plugins using this hook can extend or modify the HTTP request, HTTP headers, path and other aspects
 of communicating with the subgraph.
@@ -1418,8 +1447,9 @@ async fn on_subgraph_http_request<'exec>(
 
 ### `on_graphql_error`
 
-This hook is called whenever a GraphQL error is about to be sent to the client during plan
-execution. Use it to inspect or modify the error before it reaches the client.
+Use this hook to inspect or modify GraphQL errors during plan execution before they reach the
+client. Errors in subscription events, including a [plugin's direct answer](#subscription-setup),
+skip this hook. [Error masking](/docs/router/security/error-masking) still applies.
 
 You can use this hook to implement custom error handling logic, such as masking certain error
 details, adding additional information to the error response, or transforming the error into a

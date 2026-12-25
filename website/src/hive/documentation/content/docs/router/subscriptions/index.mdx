@@ -46,6 +46,8 @@ Your client executes a subscription operation against Hive Router using any of t
 
 When the Reviews subgraph sends new data, the router receives it and forwards it to the client. If the subscription includes federated entity fields from other subgraphs - like the `author` field that comes from the Users subgraph in this example - the router automatically resolves those fields by querying the corresponding subgraphs over HTTP. This allows you to subscribe to data that spans multiple subgraphs while maintaining a single subscription connection between your Router and the client.
 
+Plugins can [customize subscription setup](/docs/router/customizations/plugin-system/hooks#subscription-setup) to change the request to the Reviews subgraph, supply a different event stream or answer directly.
+
 ## Entity Resolution
 
 One of the most powerful features of federated subscriptions is automatic entity resolution. Your subscription can include fields from multiple subgraphs, and Hive Router handles all the coordination automatically.
@@ -200,7 +202,7 @@ Errors resolving individual fields travel with the event's data and don't end th
 
 ## Deduplication
 
-Subscriptions participate in the same inbound deduplication mechanism as queries. When multiple clients subscribe to the same operation with the same deduplication parameters, the router opens exactly one upstream subgraph connection and fans events out to all connected clients via a broadcast channel.
+Subscriptions participate in the same inbound deduplication mechanism as queries. Clients with matching deduplication parameters share one subscription to the subgraph. The router forwards its events to all of them.
 
 See [Inbound Deduplication](/docs/router/guides/performance-tuning#inbound-deduplication) for how to enable and configure it.
 
