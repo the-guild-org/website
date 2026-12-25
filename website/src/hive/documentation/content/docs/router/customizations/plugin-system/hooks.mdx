@@ -1422,8 +1422,9 @@ async fn on_subgraph_execute<'exec>(
 `payload.is_subscription` is `true` when the router is about to call the executor's `subscribe`
 method and `false` for calls to `execute`. The [`on_execute`](#on_execute) hook doesn't run for
 subscriptions.
-Operations on one client WebSocket share the request and plugin contexts, so use one identity per
-connection and check `payload.is_subscription` rather than the operation kind in the context.
+Each operation on a client WebSocket has its own request and plugin contexts. It starts with the
+connection's authentication and request context, and can
+[read the plugin data](/docs/router/customizations/plugin-system#context-data-sharing) the connection stored.
 
 - Change `payload.execution_request` to modify the subscription request. To supply your own event
   stream, replace `payload.executor`. The router must be able to resolve the endpoint and build
