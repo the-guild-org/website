@@ -1400,6 +1400,9 @@ connection and check `payload.is_subscription` rather than the operation kind in
   the error code but not your message. For a stream from an executor, `on_end` doesn't run.
 - The hook doesn't run for the fetches that resolve each event or a plugin's answer. For example,
   a header you add to the subscription request won't apply to those fetches.
+- If a WebSocket client [cancels the operation](/docs/router/subscriptions/websockets#cancelling-operations)
+  while the hook waits, the router drops the hook. Code after the `await` and `on_end` callbacks
+  won't run.
 
 With [WebSocket connection reuse](/docs/router/configuration/traffic_shaping#websocketreuse_connections),
 only the operation that opens a subgraph connection sends its headers in `connection_init`. The
