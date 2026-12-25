@@ -270,8 +270,13 @@ The `include.context` property supports three forms:
 
 | Property                           | Description                                                                       |
 | ---------------------------------- | --------------------------------------------------------------------------------- |
-| `hive::authentication::jwt_scopes` | Scopes extracted from the current authenticated user's JWT.                       |
+| `hive::authentication::jwt_scopes` | Scopes of the authenticated user, from the JWT, a plugin or a coprocessor.        |
 | `hive::authentication::jwt_status` | Authentication status. If `true`, the request has been verified as authenticated. |
+
+A coprocessor can authenticate a request by setting both at the `router.request`, `graphql.request` or
+`graphql.analysis` stage.
+[Inbound deduplication](/docs/router/guides/performance-tuning#deduplication-key) doesn't compare them, so if you enable it,
+make sure its key tells your clients apart.
 
 ### Authorization
 

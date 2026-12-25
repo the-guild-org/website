@@ -220,10 +220,14 @@ impl RouterPlugin for ContextDataPlugin {
 The `payload.context` API is simple:
 
 - `insert<T>(&self, data: T)` - Inserts data of type `T` into the context.
-- `get_ref<T>(&self) -> Option<&T>` - Retrieves a reference to the data of type `T` from the
-  context.
-- `get_mut<T>(&mut self) -> Option<&mut T>` - Retrieves a mutable reference to the data of type `T`
-  from the context.
+- `get_ref<T>(&self)` - Returns an optional guard that gives read access to the data of type `T`.
+- `get_mut<T>(&self)` - Returns an optional guard that gives write access to the data of type `T`.
+
+Drop a guard before you write to the context again.
+
+On a WebSocket connection, operations can read what `on_http_request` stored for the upgrade request and
+what [`on_websocket_connection_init`](/docs/router/customizations/plugin-system/hooks#on_websocket_connection_init)
+stored.
 
 ## A Simple Plugin Example
 

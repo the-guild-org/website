@@ -191,7 +191,7 @@ WebSocket connections don't carry HTTP headers beyond the initial upgrade handsh
 
 - **`both`** - Headers are accepted from both the `connection_init` payload and each operation's extensions. Headers from operation extensions take precedence over those from `connection_init` when both are present. This is useful when the connection-level token needs to be overridable per-operation.
 
-- **`none`** - No headers are accepted from inside the WebSocket connection. Use this when you don't need to pass any auth or context headers through WebSocket messages. Headers listed in [`headers.upgrade`](#headersupgrade) are still taken from the upgrade request.
+- **`none`** - No headers are accepted from inside the WebSocket connection. Use this when you don't need to pass any auth or context headers through WebSocket messages, or when a plugin reads a token from the `connection_init` payload in [`on_websocket_connection_init`](/docs/router/customizations/plugin-system/hooks#on_websocket_connection_init) and the token shouldn't become a header. Headers listed in [`headers.upgrade`](#headersupgrade) are still taken from the upgrade request.
 
 #### `headers.persist`
 
@@ -275,7 +275,7 @@ A failed [JWT check](/docs/router/security/jwt-authentication) doesn't depend on
 
 If the router's own request to a coprocessor fails, connection errors, timeouts, response body read failures, `408`, `429` and `5xx` also cause a `4503` close. A coprocessor refusing the router's credentials doesn't cause a `4403` close.
 
-A `400` response, a malformed SSE or multipart event, or a subgraph's own `error` message still ends only that operation. Once a query or mutation has run, its result doesn't trigger a close, even if it has subgraph errors or a plugin changes its status.
+A `400` response, a malformed SSE or multipart event, or a subgraph's own `error` message still ends only that operation. Once a query or mutation has run, its result doesn't trigger a close, even if it has subgraph errors or a plugin changes its status. Only a result that isn't valid JSON, for example from a plugin, closes the connection with `4500`.
 
 <Callout type="warning">
 

@@ -525,12 +525,14 @@ This hook runs once per [WebSocket connection](/docs/router/subscriptions/websoc
 after the client sends `connection_init` and before the router sends `connection_ack`. Use it to
 authenticate the connection before accepting any operations.
 
-Plugins run in order. Call `payload.proceed()` to continue. The router acknowledges the connection
+Plugins run in order, and later ones see what earlier ones stored in `payload.context`. Call
+`payload.proceed()` to continue. The router acknowledges the connection
 only after every plugin accepts it. Clients have to wait for `connection_ack` before they start an
 operation: a `subscribe` sent while the hooks run closes the connection with `4401`, and a second
 `connection_init` closes it with `4429`.
 
-- Read what the client sent from `payload.connection_init_payload`. It is read-only, and the router
+- Read the HTTP upgrade request from `payload.router_http_request`, and what the client sent from
+  `payload.connection_init_payload`. The payload is read-only, and the router
   [reads headers](/docs/router/subscriptions/websockets#headerssource) from it as usual. Use
   `payload.connection_init_headers()` to see them. To send something else to subgraphs, store it in
   `payload.context` and set the headers in [`on_subgraph_execute`](#on_subgraph_execute), see the
@@ -539,7 +541,8 @@ operation: a `subscribe` sent while the hooks run closes the connection with `44
   acknowledgement. By default, the router sends `{"type":"connection_ack"}` without a payload.
 - Return `payload.end_with_response(close_code)` to skip the remaining plugins and close without
   acknowledging. For a custom code, use `CloseCode::Custom(frame)`. `CloseFrame::new(code, reason)`
-  returns `None` for codes a server can't send. The router shortens reasons to the 123 bytes a close
+  returns `None` for codes a server can't send. If you reuse such a code from a frame the client sent,
+  the router sends `4500` instead. The router shortens reasons to the 123 bytes a close
   frame can hold.
 
 `payload.end_with_graphql_error(error, status)` also closes without acknowledging. The client
@@ -559,11 +562,13 @@ fatal but retries `4403` up to five times with increasing delays. Refusing the c
 The client and all plugins share the same
 [initialization deadline](/docs/router/subscriptions/websockets#connection_init_timeout).
 If the deadline passes, the client disconnects or the connection starts closing, the router
-cancels the pending hook and skips the remaining ones. Registered `on_end` callbacks run
+cancels the pending hook and skips the remaining ones. Code after an
+`await` in that hook might never run. The `on_end` callbacks of plugins that already returned
+`payload.on_end(...)` run
 in reverse plugin order when the connection closes, even if a later plugin rejected it.
 `end.acknowledged` tells you whether the router acknowledged the connection. `end.close` holds
 the first close frame with a code the router recorded, sent or received, or `None` if there
-wasn't one. The connection is already closed by then, so a close returned from `on_end` is ignored.
+wasn't one: `1001` when the router shuts down, for example. The connection is already closed by then, so a close returned from `on_end` is ignored.
 
 #### Usage Examples
 
@@ -635,7 +640,8 @@ async fn on_subgraph_execute<'exec>(
 Every operation on the connection uses this authentication state for
 [`@authenticated` and `@requiresScopes`](/docs/router/security/authorization).
 Authenticating the connection doesn't waive the [JWT requirement](/docs/router/configuration/jwt#require_authentication)
-for individual operations.
+for individual operations. If an operation also has a valid JWT, the scopes your plugin set replace the
+ones from the JWT.
 
 <Callout type="warning">
   [Inbound deduplication](/docs/router/guides/performance-tuning#deduplication-key) doesn't compare
