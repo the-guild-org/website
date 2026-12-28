@@ -77,7 +77,8 @@ response_cache:
 <Diagram name="scopes" />
 
 Requests that forward credentials to a subgraph, like an `Authorization` header, count as private
-too, unless the subgraph says `public`.
+too, unless the subgraph says they can be shared, with `public` in the header or `scope: PUBLIC` in
+its `@cacheControl` hints.
 
 ## Remove entries before they expire
 
@@ -102,13 +103,15 @@ like a cached list of products.
 - **Memory or Redis.** Entries live in memory by default. Redis shares them between replicas and
   keeps them across restarts. Redis Cluster and TLS work too. If Redis fails, the router pauses the
   cache and keeps answering from subgraphs.
-- **Headers in the key.** `key_headers` stores one entry per value of a header, like
-  `accept-language`.
+- **Headers in the key.** `key_headers` stores one entry per value of a header: `accept-language` by
+  default, and any other you list, like a tenant id.
 - **Client control.** Clients can send `Cache-Control: no-cache` to skip the cache, `no-store` to
   keep their request out of it, or `only-if-cached` to check that the cache is warm.
 - **CDN headers.** The router merges `Cache-Control` from every fetch, hits included, adds `Vary`,
   and lists cache tags in the header your CDN reads: `Cache-Tag`, `Surrogate-Key` or
   `Edge-Cache-Tag`.
+- **Explain.** With `allow_explain: true`, a request can ask why each of its fetches was or wasn't
+  cached. The answer names the hint, header or setting that decided.
 - **Debugging.** `debug_header: true` adds a `Cache-Status` header to each response, and every
   lookup gets a trace span.
 - **Metrics.** Hits, misses, writes, store latency, invalidations and memory size, per subgraph.

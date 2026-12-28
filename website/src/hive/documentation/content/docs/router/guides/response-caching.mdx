@@ -90,6 +90,7 @@ this order:
 4. If the subgraph request had **credentials**, the response counts as `private`, unless it also
    says `public`, `s-maxage` or `must-revalidate`. Credentials are an `Authorization`,
    `Proxy-Authorization` or `Cookie` header, or JWT claims forwarded in `extensions`.
+   [`@cacheControl(scope: PUBLIC)`](#who-gets-it) can share it too.
 5. `s-maxage` sets the lifetime, and wins over `max-age`.
 6. `max-age` sets the lifetime when there's no `s-maxage`.
 7. Without a lifetime, [`fallback_ttl`](/docs/router/configuration/response_cache#fallback_ttl)
@@ -151,18 +152,17 @@ its own.
 
 <Callout type="warning">
   The router reads `@cacheControl` only from a supergraph built by Hive's composition. A supergraph
-  built any other way doesn't link the cache spec. If it has a plain `@cacheControl`, the
-  router ignores it, and every subgraph is cached by its `Cache-Control` header alone.
+  built any other way doesn't link the cache spec. If it has a plain `@cacheControl`, the router
+  ignores it, and every subgraph is cached by its `Cache-Control` header alone.
 </Callout>
 
 Hive's composition:
 
-- adds `@link(url: "https://specs.graphql-hive.com/cache/v0.1", for: EXECUTION)` to the
-  supergraph, only when at least one subgraph uses `@cacheControl`. A supergraph that doesn't use it
-  stays the same.
-- turns every use into
-  `@join__directive(graphs: [...], name: "hive__cacheControl", args: {...})`, so each hint stays tied
-  to the subgraph that wrote it.
+- adds `@link(url: "https://specs.graphql-hive.com/cache/v0.1", for: EXECUTION)` to the supergraph,
+  only when at least one subgraph uses `@cacheControl`. A supergraph that doesn't use it stays the
+  same.
+- turns every use into `@join__directive(graphs: [...], name: "hive__cacheControl", args: {...})`,
+  so each hint stays tied to the subgraph that wrote it.
 - never puts a plain `@cacheControl` in the supergraph.
 
 If the supergraph links a version of the spec the router doesn't know, the router refuses the
@@ -170,8 +170,8 @@ supergraph. On a reload, it keeps the one it already has.
 
 #### In the subgraphs
 
-Subgraphs need Federation v2.8 or later. Import both `@cacheControl` and `CacheControlScope` from
-the cache spec, the same link the supergraph gets, and declare them in the subgraph schema:
+Subgraphs need Federation v2.8 or later. Import `@cacheControl` from the cache spec, the same link
+the supergraph gets, and `CacheControlScope` if you use `scope`:
 
 ```graphql
 extend schema
@@ -190,38 +190,34 @@ directive @cacheControl(
   maxAge: Int
   scope: CacheControlScope
   inheritMaxAge: Boolean
-) on FIELD_DEFINITION | OBJECT
+) on FIELD_DEFINITION | OBJECT | INTERFACE | UNION
 ```
 
-Composition doesn't add these definitions for you. Subgraph libraries check the directives a schema
-uses, so the subgraph has to declare them itself. The definitions must match the ones above
-(`scope: CacheControlScope!` is accepted too), or composition fails with
-`DIRECTIVE_DEFINITION_INVALID` and shows the expected definition. Importing `@cacheControl` without
-`CacheControlScope` fails with `INVALID_LINK_DIRECTIVE_USAGE`.
+Composition works without these definitions, but subgraph libraries check the directives a schema
+uses, so your subgraph server usually needs them. They're the same as Apollo Server's. If they're
+there, they must match the ones above (`scope: CacheControlScope!` and fewer locations are fine
+too), or composition fails with `DIRECTIVE_DEFINITION_INVALID` and says what differs. Using `scope`
+without importing `CacheControlScope` fails with `INVALID_LINK_DIRECTIVE_USAGE`.
 
-<Callout>
-  Already declare `@cacheControl` for a cache control plugin in your subgraph server? A definition
-  `on FIELD_DEFINITION | OBJECT | INTERFACE | UNION` is rejected. Narrow it to
-  `on FIELD_DEFINITION | OBJECT` and add `CacheControlScope` to the import.
-</Callout>
-
-Use it on object types and their fields. On an interface, an interface field or a union it's a
-composition error: those get their hints from the object types behind them (see
-[Interfaces and unions](#interfaces-and-unions)).
+Use it on object types, their fields, and interfaces. On an interface's field or a union it's a
+composition error (`CACHE_CONTROL_INVALID_LOCATION`). Put it on that field of the types implementing
+the interface, or on the union's members or the fields returning it.
 
 - `maxAge` is the lifetime in seconds. `0` means not cached.
 - `scope: PRIVATE` works like `Cache-Control: private`: the data is cached per
   [scope](#private-responses-and-scopes), or not at all.
+- `scope: PUBLIC` lets the data be shared, even when the request has credentials. See
+  [Who gets it](#who-gets-it).
 - `inheritMaxAge: true` makes a field, or fields returning the type, take the lifetime of the field
   above. A `maxAge` next to it is ignored.
 
 The import is the only way to opt in. Both names can be renamed, like
 `import: [{ name: "@cacheControl", as: "@cache" }, { name: "CacheControlScope", as: "Scope" }]`, and
 then the definitions use the new names. Linking the spec without importing `@cacheControl` doesn't
-opt in. Names like `@cache__cacheControl` or
-`cache__CacheControlScope` aren't supported, and using `@cache__cacheControl` is a composition
-error. A `@cacheControl` the subgraph declares without importing it from the cache spec, passed on
-with `@composeDirective` or not, is an ordinary directive, and the router ignores it.
+opt in. Names like `@cache__cacheControl` or `cache__CacheControlScope` aren't supported, and using
+`@cache__cacheControl` is a composition error. A `@cacheControl` the subgraph declares without
+importing it from the cache spec, passed on with `@composeDirective` or not, is an ordinary
+directive, and the router ignores it.
 
 If your subgraph server already turns `@cacheControl` into a `Cache-Control` header, keep it. The
 router's lifetime is never longer than the header's.
@@ -296,17 +292,16 @@ type User
 
 #### Interfaces and unions
 
-Interfaces and unions get their hints from the object types behind them, per subgraph. For each
-interface or union in a subgraph:
+The router works out the hint of an interface or union per subgraph, from the object types it can be
+there:
 
-- `maxAge` is the lowest `maxAge` of its implementations or members, when every one of them has a
-  `maxAge` or says `inheritMaxAge: true`. If one has neither, it gets no `maxAge`.
-- It says `inheritMaxAge: true` when all of them do.
-- It's private when any of them is.
-
-Composition writes an interface's hint into the supergraph, and an interface field gets the lowest
-`maxAge` of the implementations' fields with the same name, private if any is. A union's hint is
-worked out by the router when it loads the supergraph.
+- **An interface's own `maxAge` or `inheritMaxAge` wins.** Without one, its `maxAge` is the lowest
+  of its types. If one of them has neither `maxAge` nor `inheritMaxAge: true`, that's a
+  [missing `maxAge`](#missing_max_age).
+- **A union** can't have its own, so it's always worked out from its members.
+- **It's private when any of the types is**, whatever the interface or the field returning it says.
+- **A field selected on an interface** counts for every type the object can be. The lowest `maxAge`
+  of those types' own fields wins, and one `PRIVATE` makes it private.
 
 ```graphql
 interface Media {
@@ -325,14 +320,16 @@ type Movie implements Media @cacheControl(maxAge: 60, scope: PRIVATE) {
 }
 ```
 
-Here `Media` gets `maxAge: 60` and `PRIVATE`, and `Media.title` gets `maxAge: 10`. So
-`{ media { id } }` is cached for 60 seconds and `{ media { title } }` for 10, both private, whichever
-type comes back. A `Book` behind `media` gets `Movie`'s lifetime.
+With a field `media: Media` that has no hint, `{ media { id } }` is cached for 60 seconds and
+`{ media { title } }` for 10, both private, whichever type comes back. A `Book` behind `media` gets
+`Movie`'s lifetime. With `@cacheControl(maxAge: 120)` on `Media` itself, `{ media { id } }` is
+cached for 120 seconds, and still private.
 
 #### Type extensions
 
-A type's definition and its extensions in one subgraph can each have their own `@cacheControl`.
-Each one covers the fields declared in it:
+A type has one hint per subgraph. It can be on the type's definition or on an extension, and covers
+every field either way. Repeating the same hint is fine. Different ones fail composition with
+`CACHE_CONTROL_CONFLICTING_HINTS`:
 
 ```graphql
 type User @key(fields: "id") @cacheControl(maxAge: 60) {
@@ -340,16 +337,22 @@ type User @key(fields: "id") @cacheControl(maxAge: 60) {
   foo: String
 }
 
+# error: not the same arguments as above
 extend type User @cacheControl(maxAge: 10, scope: PRIVATE) {
   bar: String
 }
 ```
 
-An entity fetch of `{ foo }` is cached for 60 seconds and shared, `{ bar }` for 10 seconds and
-private, and `{ foo bar }` for 10 seconds and private. A field with its own `@cacheControl` inside
-one of these blocks gets the lower `maxAge` of its own and its block's, and is private if either
-says so. So `bar: String @cacheControl(maxAge: 100)` above still lives 10 seconds. When only one of
-them has `@cacheControl`, or all have the same arguments, it's the type's hint for every field.
+Put the hint on the fields that need their own instead:
+
+```graphql
+extend type User {
+  bar: String @cacheControl(maxAge: 10, scope: PRIVATE)
+}
+```
+
+Now an entity fetch of `{ foo }` is cached for 60 seconds, and `{ bar }` or `{ foo bar }` for 10
+seconds and private.
 
 #### How the router picks the lifetime
 
@@ -357,22 +360,70 @@ These rules only apply to subgraphs that use `@cacheControl`.
 
 - **Field and type.** A field's own `maxAge` wins over its return type's. Without one, the field
   takes the type's. A field's `inheritMaxAge` only counts when its return type has no `maxAge`.
-- **`PRIVATE` always wins.** A field is private when the field or its return type says `PRIVATE`. A
-  field's `scope: PUBLIC` can't make a private type's data shared.
 - **Missing `maxAge`.** A root field, a field returning an object, interface or union, or an entity
   type with no `maxAge` counts as `0`, so it isn't cached. Unless the field or its type says
-  `inheritMaxAge: true`. Fields returning scalars or enums take their parent's lifetime.
+  `inheritMaxAge: true`. Root fields and entity types have nothing above them, so `inheritMaxAge`
+  doesn't help there. Fields returning scalars or enums take their parent's lifetime.
   [`missing_max_age`](#missing_max_age) changes this.
-- **Fragments.** A fragment's type condition, like `... on Book`, adds that type's hint.
+- **Fragments.** A fragment adds no hint of its own. Inside `... on Book`, only `Book`'s fields
+  count.
 - **The whole fetch** gets the lowest `maxAge` of everything it selects, and is private if anything
   is `PRIVATE`. The client's response gets the lowest lifetime of everything in it.
 - **Entities.** Each entity is judged by its own `__typename`, so one type at `0` doesn't stop other
   types in the same fetch from being cached. An entity fetched through an interface gets its
   concrete type's hint, not the interface's.
+- **Hidden types and fields.** Hints on `@inaccessible` types and fields count too, since
+  `@requires` and `@key` can fetch them.
 - **With the header.** A hint is stored for the lower of it and the `Cache-Control` lifetime. A hint
-  alone is enough to store the response, even with no `Cache-Control` header. `PRIVATE` acts like
-  `private`. The header can still say no: with `no-store`, `no-cache`, errors, `Set-Cookie` or a
-  `Vary` outside `key_headers`, the response isn't stored.
+  alone is enough to store the response, even with no `Cache-Control` header. The header can still
+  say no: with `no-store`, `no-cache`, errors, `Set-Cookie` or a `Vary` outside `key_headers`, the
+  response isn't stored.
+
+#### Who gets it
+
+- **`PRIVATE` always wins.** Data is private when its field, the field's return type, or any type an
+  interface or union can be says `PRIVATE`. A `scope: PUBLIC` elsewhere can't undo it.
+- **Without credentials**, everything else is shared, unless the header says `private`.
+- **With credentials** (rule 4 of [When a response is stored](#when-a-response-is-stored)), data is
+  shared when the header allows it, or when every hint the fetch reads says `scope: PUBLIC`. A hint
+  without a `scope`, or a root field or entity type with no hint at all, keeps it private.
+
+For example, with `Authorization` forwarded to the subgraph and no `Cache-Control` from it:
+
+| Hint                                        | Shared between users                   |
+| ------------------------------------------- | -------------------------------------- |
+| `@cacheControl(maxAge: 60, scope: PUBLIC)`  | yes                                    |
+| `@cacheControl(maxAge: 60)`                 | no, unless `missing_scope` is `public` |
+| `@cacheControl(maxAge: 60, scope: PRIVATE)` | no                                     |
+
+"No" means it's stored per [scope](#private-responses-and-scopes), or not at all without one.
+
+<Callout type="warning">
+  Check your existing `scope: PUBLIC` hints before you turn the cache on. If they were added by
+  habit to data that depends on the user, that data is shared.
+</Callout>
+
+#### `missing_scope`
+
+What a hint without a `scope` means when the request has credentials, per subgraph:
+
+```yaml title="router.config.yaml"
+response_cache:
+  enabled: true
+  subgraphs:
+    all:
+      cache_control:
+        missing_scope: private # default
+    products:
+      cache_control:
+        missing_scope: public
+```
+
+- `private` keeps the data private, unless the subgraph's `Cache-Control` header allows sharing it.
+- `public` counts the hint as `scope: PUBLIC`, like Apollo Server does. Use it only for subgraphs
+  that mark all user data `PRIVATE`.
+
+Data with no hint at all is never shared this way.
 
 #### `missing_max_age`
 
@@ -434,15 +485,15 @@ type Holidays @cacheControl(inheritMaxAge: true) {
 }
 ```
 
-| Fetch                                                   | `zero`              | `unlimited`                |
-| ------------------------------------------------------- | ------------------- | -------------------------- |
-| `{ products { upc name } }`                             | 60                  | 60                         |
-| `{ products { upc price } }`                            | 10                  | 10                         |
-| `{ products { seller { name } } }`                      | 0                   | 60                         |
-| `{ products { reviews { body } } }`                     | 60                  | 60                         |
-| `{ version }`                                           | 0                   | header                     |
-| `{ storeHours { openingTimes { day } } }`               | 0                   | 3600                       |
-| `{ storeHours { holidays { dates } } }`                 | 3600                | 3600                       |
+| Fetch                                                     | `zero`               | `unlimited`                |
+| --------------------------------------------------------- | -------------------- | -------------------------- |
+| `{ products { upc name } }`                               | 60                   | 60                         |
+| `{ products { upc price } }`                              | 10                   | 10                         |
+| `{ products { seller { name } } }`                        | 0                    | 60                         |
+| `{ products { reviews { body } } }`                       | 60                   | 60                         |
+| `{ version }`                                             | 0                    | header                     |
+| `{ storeHours { openingTimes { day } } }`                 | 0                    | 3600                       |
+| `{ storeHours { holidays { dates } } }`                   | 3600                 | 3600                       |
 | `_entities` with `Product { name }` and `Seller { name }` | Product 30, Seller 0 | Product 30, Seller: header |
 
 The first row is 60, not `Product`'s 30, because the `maxAge` on the `products` field wins over its
@@ -483,16 +534,21 @@ aren't used anymore and expire on their own. Every other subgraph keeps its entr
 
 ### Headers in the key
 
-If [header propagation](/docs/router/guides/header-manipulation) forwards a header that changes the
-subgraph's answer, like `Accept-Language`, list it in `key_headers`:
+`Accept-Language` is part of the key by default. If
+[header propagation](/docs/router/guides/header-manipulation) forwards another header that changes
+the subgraph's answer, like a tenant id, list it in `key_headers`:
 
 ```yaml title="router.config.yaml"
 response_cache:
   subgraphs:
     products:
-      key_headers: [accept-language]
+      key_headers: [accept-language, x-tenant-id]
 ```
 
+- Setting `key_headers` replaces the default, so keep `accept-language` in the list if the subgraph
+  uses it.
+- `Authorization`, `Proxy-Authorization` and `Cookie` don't need to be there: responses to requests
+  with them are private, unless the subgraph says they can be shared.
 - Values are read from the subgraph request, after header propagation.
 - Names are case-insensitive. A header sent several times uses all its values, in order.
 - A missing header and an empty header count as different values.
@@ -641,8 +697,8 @@ longer than the entries in them.
   close, not exact.
 - **`noeviction`** removes nothing. When Redis is full, writes fail and show up in
   `hive.router.response_cache.store.duration` with `result` set to `error`. Failed writes also count
-  toward [pausing the cache](#when-the-store-fails), so a full Redis can make the cache pause and resume
-  again and again. Give Redis enough memory, and watch its memory use.
+  toward [pausing the cache](#when-the-store-fails), so a full Redis can make the cache pause and
+  resume again and again. Give Redis enough memory, and watch its memory use.
 - **`allkeys-lru`** and the other `allkeys-*` policies can remove a list while its entries stay.
   Those entries then can't be invalidated anymore.
 
@@ -768,9 +824,9 @@ type Product @key(fields: "id") @cacheTag(format: "product-{$key.id}") {
   it.
 
 Don't start a tag with `subgraph-` or `type-`. Those are the prefixes of the router's own
-[CDN labels](#cache-tag-header), so a tag like `subgraph-products` is the same label as the router's,
-and a CDN purge by either one removes what both cover. Nothing goes stale, but the CDN purges more
-than you meant. The router logs a warning when a `@cacheTag` format starts like that.
+[CDN labels](#cache-tag-header), so a tag like `subgraph-products` is the same label as the
+router's, and a CDN purge by either one removes what both cover. Nothing goes stale, but the CDN
+purges more than you meant. The router logs a warning when a `@cacheTag` format starts like that.
 
 The router doesn't read cache tags from subgraph response extensions. A tag can only come from a
 field's arguments or an entity's key.
@@ -910,11 +966,11 @@ Entity keys aren't in the header. To purge one entity at the CDN, give it a tag,
 | `akamai`               | `Edge-Cache-Tag` | `,`         | 8,192 bytes         | 128         | 128      |
 | `custom`               | `header`         | `delimiter` | `max_bytes` (8,192) | no limit    | no limit |
 
-Labels are never left out of the header, because a purge by a missing label wouldn't reach the
-CDN's copy. If a label breaks the CDN's rules (too long, a character it doesn't allow, or the
-delimiter), or the labels don't fit the header's size or tag limit, the response is sent as
-`private` and without the header, the same as a tag that can't be built. These responses are counted
-in `hive.router.response_cache.cdn.private_responses_total`.
+Labels are never left out of the header, because a purge by a missing label wouldn't reach the CDN's
+copy. If a label breaks the CDN's rules (too long, a character it doesn't allow, or the delimiter),
+or the labels don't fit the header's size or tag limit, the response is sent as `private` and
+without the header, the same as a tag that can't be built. These responses are counted in
+`hive.router.response_cache.cdn.private_responses_total`.
 
 On Akamai, `product:42` makes the response private, because Akamai doesn't allow `:` in tags. Use
 `product-42` instead. A tag with a space, or a response with more than 128 labels, is private there
@@ -961,6 +1017,9 @@ the fetch kind, keys, hits and the result: `hit`, `partial_hit`, `miss` or `bypa
 time spent waiting for the store, so a slow Redis shows up here, not in the subgraph's span. Each
 request to the invalidation endpoint gets a `response_cache.invalidation` span.
 
+**Explain.** To see why one request was or wasn't cached, see
+[Explain a request](#explain-a-request).
+
 **Debug header.** With
 [`debug_header: true`](/docs/router/configuration/response_cache#debug_header), query responses
 carry a [`Cache-Status`](https://www.rfc-editor.org/rfc/rfc9211) header: `hive-router; hit`,
@@ -968,3 +1027,67 @@ carry a [`Cache-Status`](https://www.rfc-editor.org/rfc/rfc9211) header: `hive-r
 came from the cache. It tells anyone what's cached, so keep it off in production. Behind a CDN, the
 router's entry shows its result from when the CDN last fetched, not for the current request. A CDN
 that also sends `Cache-Status` adds its own entry after the router's, so both show in one header.
+
+## Explain a request
+
+The router can tell you what the cache did with each fetch of a request, and why. Allow it in the
+config:
+
+```yaml title="router.config.yaml"
+response_cache:
+  enabled: true
+  allow_explain: true
+```
+
+Then send the request with the header `hive-explain-response-cache: true`. It runs as usual, and the
+response also has `extensions.responseCache`:
+
+```json
+{
+  "cacheControl": "private, max-age=300",
+  "fetches": [
+    {
+      "subgraph": "products",
+      "kind": "entity",
+      "type": "Product",
+      "fields": ["price"],
+      "entities": 12,
+      "cacheRead": "miss",
+      "cacheWrite": "private_without_scope",
+      "private": true,
+      "key": { "variables": ["currency"], "headers": ["accept-language"] },
+      "reasons": {
+        "cacheWrite": "it's private, and the request has no `scope` id to keep it under",
+        "private": "`scope: PRIVATE` on `Product.price`"
+      }
+    }
+  ]
+}
+```
+
+`cacheControl` is the `Cache-Control` the client would normally get. `fetches` has an item for each
+root fetch, and one for the entities of a fetch that have the same type and the same outcome:
+
+| Property     | Meaning                                                                                                                           |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `subgraph`   | The subgraph the data comes from.                                                                                                 |
+| `kind`       | `root` or `entity`.                                                                                                               |
+| `type`       | The entity's type, or the query root type.                                                                                        |
+| `fields`     | The fields the fetch selects on it.                                                                                               |
+| `entities`   | How many entities the item is about. Not on root fetches.                                                                         |
+| `cacheRead`  | `hit`, `miss`, or `skipped` when the client sent `no-cache` or the fetch doesn't use the cache.                                   |
+| `cacheWrite` | `stored` when it was sent to the store, or why it wasn't, like `no_lifetime`, `private_without_scope` or `disabled`. Not on hits. |
+| `ttl`        | Seconds it's kept, or has left on a hit. For several entities, the shortest. Only when it's in the cache.                         |
+| `private`    | Whether it belongs to one user. Missing when the subgraph gave no response.                                                       |
+| `key`        | The variables and headers the entry depends on, to find out why a lookup misses. Names only, never their values.                  |
+| `reasons`    | What decided the property of the same name: a hint, a header or a setting.                                                        |
+
+- The explained response is always `no-store`, so a CDN doesn't keep it.
+- `stored` doesn't mean the store kept the entry. Writes run in the background, so a failed one
+  doesn't show here.
+- With `@defer`, only the fetches of the first part are listed.
+
+<Callout type="warning">
+  The report names subgraphs, types and fields, `@inaccessible` ones included. Keep `allow_explain`
+  off where clients shouldn't see those.
+</Callout>

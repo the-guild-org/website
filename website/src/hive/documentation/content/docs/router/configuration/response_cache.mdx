@@ -59,6 +59,17 @@ responses:
 It's left out when the request didn't use the cache, for example a mutation. It tells anyone what's
 cached, so use it for debugging only.
 
+### `allow_explain`
+
+- **Type:** `boolean`
+- **Default:** `false`
+
+Lets a request with the header `hive-explain-response-cache: true` ask what the cache did with each
+of its fetches, and why. The answer is in `extensions.responseCache`, and the response is
+`no-store`. It names subgraphs, types and fields, `@inaccessible` ones included, so keep it off
+where clients shouldn't see those. See
+[Explain a request](/docs/router/guides/response-caching#explain-a-request).
+
 ### `subgraphs`
 
 Settings for every subgraph under `all`, and overrides under a subgraph's name. A field set on a
@@ -72,7 +83,7 @@ response_cache:
       scope:
         expression: '.request.jwt.claims.sub'
     products:
-      key_headers: [accept-language]
+      key_headers: [accept-language, x-tenant-id]
     accounts:
       enabled: false
 ```
@@ -92,20 +103,22 @@ Caches the subgraph's responses.
 How long to keep a response whose `Cache-Control` has no `max-age` or `s-maxage`, but still says it
 can be cached, with `public`, `private`, `must-revalidate`, `proxy-revalidate`, `stale-if-error` or
 `stale-while-revalidate`. It doesn't apply to a response without `Cache-Control`: such a response is
-never stored, unless [`@cacheControl`](/docs/router/guides/response-caching#cachecontrol-in-the-supergraph)
-gives it a lifetime.
+never stored, unless
+[`@cacheControl`](/docs/router/guides/response-caching#cachecontrol-in-the-supergraph) gives it a
+lifetime.
 
 #### `cache_control`
 
-- **Type:** `object` with `missing_max_age`
-- **Default:** `missing_max_age: zero`
+- **Type:** `object` with `missing_max_age` and `missing_scope`
+- **Default:** `missing_max_age: zero`, `missing_scope: private`
 
-How [`@cacheControl`](/docs/router/guides/response-caching#cachecontrol-in-the-supergraph) hints
-are read for the subgraph. Only applies to subgraphs that use `@cacheControl`.
+How [`@cacheControl`](/docs/router/guides/response-caching#cachecontrol-in-the-supergraph) hints are
+read for the subgraph. Only applies to subgraphs that use `@cacheControl`.
 
-| Field             | Default | Description                                                                                                                                                                                                         |
-| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `missing_max_age` | `zero`  | `zero`: a root field, a field returning an object, interface or union, or an entity type with no `maxAge` counts as `0`, so it isn't cached. `unlimited`: a missing `maxAge` adds no limit, the field above or the header decides. |
+| Field             | Default   | Description                                                                                                                                                                                                                                                                        |
+| ----------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `missing_max_age` | `zero`    | `zero`: a root field, a field returning an object, interface or union, or an entity type with no `maxAge` counts as `0`, so it isn't cached. `unlimited`: a missing `maxAge` adds no limit, the field above or the header decides.                                                 |
+| `missing_scope`   | `private` | What a hint without a `scope` means when the request has credentials. `private`: the data is private, unless the subgraph's `Cache-Control` allows sharing it. `public`: the same as `scope: PUBLIC`, like in Apollo Server. Only for subgraphs that mark all user data `PRIVATE`. |
 
 ```yaml title="router.config.yaml"
 response_cache:
@@ -115,7 +128,8 @@ response_cache:
         missing_max_age: unlimited
 ```
 
-See [`missing_max_age`](/docs/router/guides/response-caching#missing_max_age).
+See [`missing_max_age`](/docs/router/guides/response-caching#missing_max_age) and
+[`missing_scope`](/docs/router/guides/response-caching#missing_scope).
 
 #### `scope`
 
@@ -130,10 +144,11 @@ are stored per id, and aren't stored when there's no id. The expression sees `.r
 #### `key_headers`
 
 - **Type:** `string[]`
-- **Default:** `[]`
+- **Default:** `[accept-language]`
 
-Headers of the subgraph request (after header rules run) whose values are part of the cache key. If
-a response's `Vary` lists a header that isn't here, the response isn't stored. See
+Headers of the subgraph request (after header rules run) whose values are part of the cache key.
+List every header you forward that changes what the subgraph returns. Setting it replaces the
+default. If a response's `Vary` lists a header that isn't here, the response isn't stored. See
 [Headers in the key](/docs/router/guides/response-caching#headers-in-the-key).
 
 #### `indexes`
