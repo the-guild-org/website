@@ -19,6 +19,7 @@ import TabsBase from '~hive/components/mdx/Tabs.astro';
 import { getHeadingHtmlBySlug } from '~hive/lib/docs-markdown';
 import { getCollection, render } from 'astro:content';
 import type { DocsNav } from '../../docs/nav';
+import { leadParagraph } from '../../lib/seo-text';
 import EnvelopDocsLayout from '../layouts/EnvelopDocsLayout.astro';
 import { ENVELOP_SITE_URL, withBase } from '../lib/base-path';
 import {
@@ -81,7 +82,8 @@ const baseTitle =
   data.title ?? data.sidebarTitle ?? (sectionId.split('/').at(-1) ?? sectionId).replace(/-/g, ' ');
 const description = legacyVersion
   ? `Envelop ${legacyVersion} documentation (superseded by ${CURRENT_VERSION}): ${data.description || baseTitle}`
-  : data.description || `${baseTitle} — Envelop documentation.`;
+  : data.description || undefined;
+const metaDescription = leadParagraph(entry.body ?? '') ?? `${baseTitle} — Envelop documentation.`;
 // An older major's page that still exists in the current docs is a near
 // copy of it: canonicalise to the current page so Google stops choosing the
 // old major (GSC "Duplicate, Google chose different canonical than user").
@@ -108,6 +110,7 @@ const migrationHref = withBase(
   canonical={canonical}
   currentPath={currentPath}
   description={description}
+  metaDescription={metaDescription}
   docsBase={docsBase}
   githubUrl={`${ENVELOP_REPO_URL}/blob/main/${githubPath}`}
   headings={headings}

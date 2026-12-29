@@ -29,6 +29,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productEnvPrefix, type ProductDefinition } from '../../src/products/define.ts';
 import { changelogBody } from '../lib/changelogs.ts';
+import { recordSourceDates } from '../lib/content-dates.ts';
 import { selectedProducts } from './registry.ts';
 
 const projectDir = fileURLToPath(new URL('../..', import.meta.url));
@@ -61,11 +62,11 @@ function fetchSource(product: ProductDefinition): { dir: string; temporary: bool
   const tmp = mkdtempSync(join(tmpdir(), `${product.slug}-content-`));
   console.log(`[${product.slug}] sparse-cloning ${repo}${ref ? ` at ${ref}` : ''}`);
   try {
-    execFileSync('git', ['clone', '--depth=1', '--filter=blob:none', '--sparse', repo, tmp], {
+    execFileSync('git', ['clone', '--filter=blob:none', '--sparse', repo, tmp], {
       stdio: ['ignore', 'ignore', 'inherit'],
     });
     if (ref) {
-      execFileSync('git', ['-C', tmp, 'fetch', '--depth=1', 'origin', ref], {
+      execFileSync('git', ['-C', tmp, 'fetch', 'origin', ref], {
         stdio: ['ignore', 'ignore', 'inherit'],
       });
       execFileSync('git', ['-C', tmp, 'checkout', '--detach', 'FETCH_HEAD'], {
@@ -98,6 +99,12 @@ for (const product of await selectedProducts()) {
   const contentDir = join(projectDir, 'src/products', product.slug, 'content');
   const publicDir = join(projectDir, 'public/graphql', product.slug);
   const { dir: source, temporary } = fetchSource(product);
+  recordSourceDates(product.slug, {
+    repo: product.repo,
+    mount: `/graphql/${product.slug}`,
+    repoDir: source,
+    paths: [...SPARSE_PATHS, ...(product.changelog ? [product.changelog] : [])],
+  });
   const website = join(source, 'website');
 
   try {

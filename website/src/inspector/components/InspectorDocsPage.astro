@@ -19,6 +19,7 @@ import TabsBase from '~hive/components/mdx/Tabs.astro';
 import { getHeadingHtmlBySlug } from '~hive/lib/docs-markdown';
 import { render } from 'astro:content';
 import type { DocsNav } from '../../docs/nav';
+import { leadParagraph } from '../../lib/seo-text';
 import InspectorDocsLayout from '../layouts/InspectorDocsLayout.astro';
 import { INSPECTOR_REPO_URL } from '../lib/site';
 
@@ -54,7 +55,8 @@ const extension = entry.filePath?.match(/\.mdx?$/)?.[0] ?? '.mdx';
 
 <InspectorDocsLayout
   currentPath={currentPath}
-  description={data.description || `${title} — GraphQL Inspector documentation.`}
+  description={data.description || undefined}
+  metaDescription={leadParagraph(entry.body ?? '') ?? `${title} — GraphQL Inspector documentation.`}
   docsBase="/docs"
   githubUrl={`${INSPECTOR_REPO_URL}/blob/master/website/content/docs/${entry.id}${extension}`}
   headings={headings}

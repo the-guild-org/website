@@ -1,0 +1,281 @@
+---
+title: Migrate from Apollo Gateway to Hive Gateway
+description:
+  Apollo Gateway is in maintenance mode. Migrate to Hive Gateway, a maintained, MIT-licensed
+  TypeScript gateway. See what maps to what, with code for each step.
+---
+
+import { Callout } from "@hive/design-system/hive-components/callout";
+
+[Hive Gateway](/docs/gateway) is an **actively maintained, open-source replacement for Apollo
+Gateway** (`@apollo/gateway`). Both are GraphQL Federation gateways written in TypeScript, and both
+serve the same supergraph schema, so switching does not touch your subgraphs or your composition
+pipeline. You stay in the JavaScript ecosystem: Node.js, Bun, Deno, serverless and your existing
+deployment.
+
+For a short overview of why teams move and what they get, see
+[Hive Gateway as an Apollo Gateway alternative](/alternatives/apollo-gateway).
+
+## What Changed with Apollo Gateway
+
+In December 2026 Apollo put the
+[`apollographql/federation`](https://github.com/apollographql/federation) repository into
+maintenance mode. Its README now says that the JavaScript packages `@apollo/gateway`,
+`@apollo/composition`, `@apollo/query-planner` and `@apollo/federation-internals` will not receive
+new features. Starting with Federation 2.15, composition and query planning live in Rust in the
+Apollo Router repository, and new Federation versions, such as v2.16 and its `@contact` directive,
+are added there. Apollo asks Apollo Gateway users to migrate to Apollo Router.
+
+That leaves teams running Apollo Gateway with a choice:
+
+- Move to a Rust router, either [Apollo Router](https://www.apollographql.com/docs/graphos/routing/migration/from-gateway)
+  or [Hive Router](/docs/router), and port Node.js plugins, `RemoteGraphQLDataSource` subclasses
+  and Apollo Server plugins to Rhai scripts, Rust plugins or coprocessors.
+- Move to **Hive Gateway** and keep writing gateway logic in TypeScript, with a maintained gateway
+  that is MIT licensed, gets new features and needs no license key.
+
+This guide covers the second path.
+
+## Why Hive Gateway
+
+- **Maintained, not frozen.** Hive Gateway is one of The Guild's core products, with
+  [regular releases](https://github.com/graphql-hive/gateway/releases) and
+  [documented migration guides](/docs/migration-guides/gateway-v2-v3) between major versions.
+- **Still TypeScript.** Hooks, plugins and configuration are TypeScript. Logic you wrote for Apollo
+  Gateway and Apollo Server ports as code, not as a rewrite into another language.
+- **Rust planning when you want it.** Hive Gateway can run the
+  [query planner of Hive Router](/docs/gateway/other-features/rust-query-planner) as a native addon,
+  so you get Rust query planning without leaving the JavaScript runtime.
+- **MIT licensed, every feature included.** Subscriptions, JWT authentication, authorization
+  directives, persisted documents, demand control, response caching and OpenTelemetry all work
+  without a license key or a connection to any vendor.
+- **Any registry.** Hive Gateway loads the supergraph from [Hive Console](/docs/schema-registry),
+  Apollo GraphOS, a file, an HTTP endpoint, or composes it locally during development.
+- **Compatibility you can verify.** The
+  [Federation Gateway Audit](https://the-guild.dev/graphql/hive/federation-gateway-audit) runs one
+  open test suite against every gateway and publishes the results. As of December 2026, Hive
+  Gateway with the Rust query planner passes all 210 test cases, Hive Gateway with its JavaScript
+  planner passes 208, and Apollo Gateway passes 199.
+
+## What Maps to What
+
+| In Apollo Gateway / Apollo Server                               | In Hive Gateway                                                                                                                                     |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `new ApolloGateway()` + `new ApolloServer({ gateway })`         | The [`hive-gateway` CLI](/docs/gateway) with `gateway.config.ts`, or [`createGatewayRuntime`](/docs/gateway/deployment/runtimes/nodejs) in code     |
+| `supergraphSdl` as a string or file                             | [`supergraph: './supergraph.graphql'`](/docs/gateway/supergraph-proxy-source)                                                                       |
+| Managed federation (`APOLLO_KEY`, `APOLLO_GRAPH_REF`, Uplink)   | [`supergraph: { type: 'graphos' }`](/docs/gateway/supergraph-proxy-source), reading the same environment variables                                  |
+| `createSupergraphManager` from `@graphql-hive/apollo`           | [`supergraph: { type: 'hive' }`](/docs/gateway/supergraph-proxy-source) or the `--hive-cdn-key` CLI flag                                            |
+| `IntrospectAndCompose` (local development)                      | [`supergraph: { type: 'dev', services }`](/docs/gateway/supergraph-proxy-source), which composes and recomposes locally                             |
+| `pollIntervalInMs`                                              | [`pollingInterval`](/docs/api-reference/gateway-config#polling)                                                                                     |
+| `RemoteGraphQLDataSource.willSendRequest` to forward headers    | [`propagateHeaders.fromClientToSubgraphs`](/docs/gateway/other-features/header-propagation)                                                         |
+| `didReceiveResponse` to copy headers back to the client         | [`propagateHeaders.fromSubgraphsToClient`](/docs/gateway/other-features/header-propagation)                                                         |
+| `buildService` with a custom data source                        | [`transportEntries`](/docs/api-reference/gateway-config#transportentries) per subgraph, and the [`onFetch` hook](/docs/gateway/other-features/custom-plugins#onfetch) |
+| Apollo Server plugins                                           | [Hive Gateway plugins](/docs/gateway/other-features/custom-plugins), built on the Envelop and GraphQL Yoga plugin system                             |
+| Apollo Server `context` function                                | The context available to every plugin hook, and [JWT](/docs/gateway/authorization-authentication) or generic auth plugins                           |
+| Usage reporting to GraphOS                                      | [`reporting: { type: 'graphos' }`](/docs/gateway/usage-reporting), or `type: 'hive'` for [Hive Console](/docs/schema-registry/usage-reporting)       |
+| Automatic persisted queries                                     | [Automatic persisted queries](/docs/gateway/other-features/performance/automatic-persisted-queries) and [persisted documents](/docs/gateway/persisted-documents) |
+| `formatError` and error masking                                 | [Error masking](/docs/gateway/logging-and-error-handling#error-masking) with `maskedErrors`                                                         |
+| `@apollo/server-plugin-response-cache`                          | [Response caching](/docs/gateway/other-features/performance/response-caching) in memory or Redis, with `@cacheControl`                              |
+| Federated subscriptions (not supported by Apollo Gateway)       | [Subscriptions](/docs/gateway/subscriptions) over WebSockets, SSE and HTTP callbacks                                                                |
+| `@defer`                                                        | [Incremental delivery](/docs/gateway/defer-stream) with `@defer` and `@stream`                                                                      |
+| Progressive `@override`                                         | [Progressive override](/docs/gateway/other-features/progressive-override)                                                                           |
+| `@authenticated`, `@requiresScopes`, `@policy`                  | [Authorization directives](/docs/gateway/authorization-authentication)                                                                              |
+| Health check endpoint                                           | [`/healthcheck` and `/readiness`](/docs/gateway/monitoring-tracing#healthcheck)                                                                     |
+| OpenTelemetry instrumentation of the gateway                    | [OpenTelemetry traces](/docs/gateway/monitoring-tracing#opentelemetry-traces) and [Prometheus metrics](/docs/gateway/monitoring-tracing#prometheus-metrics) |
+| `@apollo/query-planner`                                         | The built-in JavaScript planner, or the [Rust query planner](/docs/gateway/other-features/rust-query-planner)                                       |
+
+## Migrate Step by Step
+
+### 1. Install Hive Gateway
+
+```sh npm2yarn
+npm i @graphql-hive/gateway
+```
+
+Hive Gateway also ships as a [standalone binary and a Docker image](/docs/gateway#installation),
+`ghcr.io/graphql-hive/gateway`, if you would rather not manage a Node.js project for the gateway.
+
+### 2. Point it at the supergraph you already have
+
+Your subgraphs and your composition step stay as they are. Pick the source that matches what your
+Apollo Gateway reads today.
+
+If you use **Apollo GraphOS managed federation**, Hive Gateway reads the same `APOLLO_KEY` and
+`APOLLO_GRAPH_REF` environment variables and polls the same Uplink:
+
+```ts title="gateway.config.ts"
+import { defineConfig } from "@graphql-hive/gateway";
+
+export const gatewayConfig = defineConfig({
+  supergraph: {
+    type: "graphos",
+    graphRef: process.env.APOLLO_GRAPH_REF,
+    apiKey: process.env.APOLLO_KEY,
+  },
+  // Keep reporting usage to GraphOS while you migrate
+  reporting: {
+    type: "graphos",
+    graphRef: process.env.APOLLO_GRAPH_REF,
+    apiKey: process.env.APOLLO_KEY,
+  },
+});
+```
+
+If you load the supergraph from **Hive Console** with `createSupergraphManager`:
+
+```ts title="gateway.config.ts"
+import { defineConfig } from "@graphql-hive/gateway";
+
+export const gatewayConfig = defineConfig({
+  supergraph: {
+    type: "hive",
+    endpoint: [
+      "https://cdn.graphql-hive.com/artifacts/v1/<target_id>",
+      "https://cdn-mirror.graphql-hive.com/artifacts/v1/<target_id>",
+    ],
+    key: "<cdn_access_key>",
+  },
+  reporting: {
+    type: "hive",
+    token: "<access_token>",
+    target: "<organization>/<project>/<target>",
+  },
+});
+```
+
+If you pass a **supergraph file** with `supergraphSdl`:
+
+```ts title="gateway.config.ts"
+import { defineConfig } from "@graphql-hive/gateway";
+
+export const gatewayConfig = defineConfig({
+  supergraph: "./supergraph.graphql",
+});
+```
+
+If you use **`IntrospectAndCompose`** in development, use the
+[`dev` source](/docs/gateway/supergraph-proxy-source), which composes your running subgraphs and
+recomposes when they change.
+
+### 3. Port headers and custom data sources
+
+The most common Apollo Gateway customization is a `RemoteGraphQLDataSource` that forwards headers to
+subgraphs:
+
+```ts title="Apollo Gateway"
+import { ApolloGateway, RemoteGraphQLDataSource } from "@apollo/gateway";
+
+const gateway = new ApolloGateway({
+  buildService({ url }) {
+    return new RemoteGraphQLDataSource({
+      url,
+      willSendRequest({ request, context }) {
+        request.http.headers.set("authorization", context.authorization);
+      },
+    });
+  },
+});
+```
+
+In Hive Gateway it is configuration:
+
+```ts title="gateway.config.ts"
+import { defineConfig } from "@graphql-hive/gateway";
+
+export const gatewayConfig = defineConfig({
+  supergraph: "./supergraph.graphql",
+  propagateHeaders: {
+    fromClientToSubgraphs({ request }) {
+      return {
+        authorization: request.headers.get("authorization"),
+      };
+    },
+  },
+});
+```
+
+For anything beyond headers, such as signing requests or changing the URL per subgraph, use the
+[`onFetch` hook](/docs/gateway/other-features/custom-plugins#onfetch) in a plugin, which receives
+the target subgraph's name with every upstream request.
+
+### 4. Port Apollo Server plugins
+
+Apollo Server plugins become [Hive Gateway plugins](/docs/gateway/other-features/custom-plugins).
+The lifecycle is similar: there are hooks for the incoming request, parsing, validation, execution,
+each subgraph request and the response. Many features that needed an Apollo Server plugin are
+built in, so check the [gateway configuration reference](/docs/api-reference/gateway-config) before
+porting one: JWT, rate limiting, response caching, depth and token limits, CSRF prevention,
+Prometheus and OpenTelemetry are configuration options.
+
+### 5. Run it next to Apollo Gateway and compare
+
+```sh
+npx hive-gateway supergraph --port 4001
+```
+
+Send the operations your clients send today to both gateways and compare responses, latency and
+resource usage. When you are ready, move traffic over. Hive Gateway's
+[`/healthcheck` and `/readiness`](/docs/gateway/monitoring-tracing#healthcheck) endpoints plug into
+your load balancer and Kubernetes probes.
+
+### 6. Optional: turn on the Rust query planner
+
+```sh
+npm i @graphql-hive/router-runtime
+HIVE_ROUTER_RUNTIME=true npx hive-gateway supergraph
+```
+
+The [Rust query planner](/docs/gateway/other-features/rust-query-planner) is the planner of Hive
+Router, running inside Hive Gateway as a native addon.
+
+## Not Ready to Move the Gateway Yet?
+
+You do not have to replace Apollo Gateway and your schema registry on the same day. Hive Console
+keeps [supporting Apollo Gateway](/docs/other-integrations/apollo-gateway): it can serve the
+supergraph to your existing gateway and collect its usage reports, so you can move the registry
+first and the gateway later. If you also want to leave Apollo GraphOS, see
+[Hive as an alternative to Apollo GraphOS](/docs/use-cases/apollo-graphos).
+
+<Callout type="info">
+  Prefer a Rust router? [Hive Router](/docs/router) serves the same supergraph. See
+  [Hive Router as an alternative to Apollo Router](/docs/use-cases/apollo-router), and
+  [Hive Router or Hive Gateway](/docs#hive-router-or-hive-gateway) to choose between them.
+</Callout>
+
+## Frequently Asked Questions
+
+### Is Apollo Gateway deprecated?
+
+Apollo has put the `apollographql/federation` repository, which contains `@apollo/gateway`, into
+maintenance mode: its JavaScript packages will not receive new features, and new Federation
+versions are implemented in Apollo Router. Apollo recommends migrating Apollo Gateway to Apollo
+Router.
+
+### Do I need to change my subgraphs?
+
+No. Hive Gateway consumes a standard Apollo Federation supergraph, whether your subgraphs are
+written for Federation v1 or v2.
+
+### Can I keep using Apollo GraphOS?
+
+Yes. Hive Gateway loads the supergraph from GraphOS with `supergraph.type: 'graphos'` and can report
+usage to GraphOS with `reporting.type: 'graphos'`. You can switch the gateway first and decide about
+the registry later.
+
+### Do I have to rewrite my gateway in Rust?
+
+No. That is the main reason to choose Hive Gateway over a Rust router. Your configuration and
+plugins stay in TypeScript and run on Node.js, Bun, Deno or serverless platforms. If you want Rust
+query planning, Hive Gateway can use it as a native addon.
+
+### Will Hive Gateway be maintained?
+
+Yes. Hive Gateway is a core product of The Guild, alongside Hive Router and Hive Console. It
+is released regularly and every major version comes with a migration guide. The Guild has a long
+record of maintaining GraphQL infrastructure for the long term, including
+[GraphQL Tools](/blog/graphql-tools-v6), which we took over from Apollo in 2020 and still maintain.
+
+### Is Hive Gateway free?
+
+Yes. Hive Gateway is MIT licensed, every feature works without a license key, and it does not need
+a connection to Hive Console or any other service.

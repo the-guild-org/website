@@ -544,7 +544,7 @@ npx mesh-compose > supergraph.graphql
 ```
 
 For more details about how to use GraphQL Mesh, please refer to the
-[official documentation](https://the-guild.dev/graphql/mesh/v1/getting-started#generating-the-supergraph).
+[official documentation](https://graphql-mesh.dev/v2/compose).
 
 </Tabs.Tab>
 
@@ -822,12 +822,12 @@ appropriate Hive Gateway subscribers.
 If you do not know what Event-Driven Federated Subscriptions (EDFS) are, please refer to
 [this great article by Wundergraph](https://wundergraph.com/blog/distributed_graphql_subscriptions_with_nats_and_event_driven_architecture).
 
-Lets go over how you would set up EDFS with [Mesh Compose](https://the-guild.dev/graphql/mesh) and
+Lets go over how you would set up EDFS with [Mesh Compose](https://graphql-mesh.dev) and
 Hive Gateway using Redis as the message broker.
 
 ### Composing the Supergraph With Mesh Compose
 
-Lets compose our supergraph with [Mesh Compose](https://the-guild.dev/graphql/mesh) and add the
+Lets compose our supergraph with [Mesh Compose](https://graphql-mesh.dev) and add the
 subscription fields to the schema.
 
 First we need to make sure we have a "products" subgraph ready and running on
@@ -844,7 +844,10 @@ type Product @key(fields: "id") {
 }
 ```
 
-And then we need to add the subscription fields like this:
+And then we need to add the subscription fields like this. Mesh v2 wires EDFS with
+`@pubsubOperation` / `@pubsubPublish` from the
+[pubsub specification](https://specs.graphql-mesh.dev/pubsub/v0.1) (prefer these over the older
+`@resolveTo(pubsubTopic:)` form):
 
 ```ts title="mesh.config.ts"
 import {
@@ -861,19 +864,27 @@ export const composeConfig = defineConfig({
     },
   ],
   additionalTypeDefs: /* GraphQL */ `
+    extend schema
+      @link(
+        url: "https://specs.graphql-mesh.dev/pubsub/v0.1"
+        import: ["@pubsubOperation"]
+      )
+
     extend schema {
       subscription: Subscription
     }
     type Subscription {
-      newProduct: Product! @resolveTo(pubsubTopic: "new_product")
+      newProduct: Product! @pubsubOperation(pubsubTopic: "new_product")
     }
   `,
 });
 ```
 
 The composed supergraph schema will now contain a `newProduct` subscription field that will have the
-gateway subscribe to the `new_product` topic. This is done by the `@resolveTo` directive where the
-`pubsubTopic` argument specifies the topic to subscribe to.
+gateway subscribe to the `new_product` topic. That wiring comes from `@pubsubOperation`, where the
+`pubsubTopic` argument specifies the topic to listen on. Topic templates can also interpolate
+`{$args…}` (for example `product_updated.{$args.id}`) when each id has its own stream — see the
+[Mesh EDFS guide](https://graphql-mesh.dev/v2/guides/subscriptions/edfs).
 
 Hive Gateway will intelligently detect the best subgraph to resolve the `Product` from by looking at
 the subscription event data.
@@ -1093,7 +1104,7 @@ required to make sure all instances are aware of all active subscriptions and ca
 the correct subscribers.
 
 For example, when using the
-[webhooks transport for subscriptions](https://the-guild.dev/graphql/mesh/v1/subscriptions-webhooks),
+[webhooks transport for subscriptions](https://graphql-mesh.dev/v2/guides/subscriptions/webhooks),
 the subgraph will send events to only one instance of Hive Gateway. If that instance doesn't have
 any active subscription for the topic, the event will be lost. Using a distributed PubSub engine
 solves this problem.
@@ -1138,7 +1149,7 @@ share the same subscriptions.
 
 Note that this works only if you have subgraphs that publish subscriptions to Hive Gateway's webhook
 to the same pubsub topic
-([see documentation on using webhooks to handle subscriptions](https://the-guild.dev/graphql/mesh/v1/subscriptions-webhooks)).
+([see documentation on using webhooks to handle subscriptions](https://graphql-mesh.dev/v2/guides/subscriptions/webhooks)).
 
 You should also take a look at the E2E test serving as an example of
 [how distributed subscriptions would work with multiple Hive Gateway instances](https://github.com/graphql-hive/gateway/tree/main/e2e/distributed-subscriptions-webhooks).

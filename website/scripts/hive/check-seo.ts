@@ -61,7 +61,7 @@ const KNOWN_DUPLICATE_TITLES = new Set([
 // published; sibling pages there share descriptions and will never be edited.
 /** Pages that are noindex by design: the Hive blog tag listings (SEO-15). */
 const NOINDEX_ALLOWED = /^graphql\/hive\/blog\/tag\//;
-const FROZEN_CONTENT = /^graphql\/(?:(?:yoga-server|envelop)\/v\d(?:\/|\.html$)|mesh\/docs\/)/;
+const FROZEN_CONTENT = /^graphql\/(?:yoga-server|envelop)\/v\d(?:\/|\.html$)/;
 
 // Paths the website-router rewrites to other targets at the edge.
 const ROUTER_HANDLED_PATHS = new Set(ROUTER_SERVED_PAGES);
@@ -82,6 +82,8 @@ const EXTERNAL_DEPLOYMENT_PREFIXES = [
   '/graphql/stitching',
   '/graphql/ws',
   '/graphql/sse',
+  // Mesh docs live on graphql-mesh.dev; the router redirects /graphql/mesh.
+  '/graphql/mesh',
   '/heltin',
 ].filter(prefix => !registryMounts.has(prefix));
 
@@ -202,8 +204,6 @@ for await (const filePath of walk(OUTPUT_DIR)) {
   if (path.basename(filePath) === '404.html') continue;
   // Static legal page copied verbatim from public/, not a rendered page.
   if (path.basename(filePath) === 'privacy-policy.html') continue;
-  // The Mesh live-examples host page is only ever loaded inside an iframe.
-  if (path.relative(OUTPUT_DIR, filePath) === 'graphql/mesh/codesandbox-iframe.html') continue;
 
   scanned += 1;
   const html = await readFile(filePath, 'utf8');

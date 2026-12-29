@@ -6,7 +6,7 @@
  * changelog page. This script is the only bridge into this site.
  *
  * Set YOGA_REPO_DIR to a local clone to skip the network fetch (useful for
- * development); otherwise a shallow sparse clone of the default branch is
+ * development); otherwise a blobless sparse clone (history kept, for page dates) of the default branch is
  * made into a temporary directory. YOGA_REPO_REF overrides the ref to
  * fetch — a branch, tag, SHA, or refs/pull/<n>/head — used by the docs
  * preview workflow to build a Yoga PR's content.
@@ -29,6 +29,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectChangelogs } from '../lib/changelogs.ts';
+import { recordSourceDates } from '../lib/content-dates.ts';
 
 const YOGA_REPO = 'https://github.com/graphql-hive/graphql-yoga.git';
 const SPARSE_PATHS = [
@@ -59,11 +60,11 @@ function fetchSource(): string {
   const tmp = mkdtempSync(join(tmpdir(), 'yoga-content-'));
   const ref = process.env.YOGA_REPO_REF;
   console.log(`Sparse-cloning ${YOGA_REPO}${ref ? ` at ${ref}` : ''}`);
-  execFileSync('git', ['clone', '--depth=1', '--filter=blob:none', '--sparse', YOGA_REPO, tmp], {
+  execFileSync('git', ['clone', '--filter=blob:none', '--sparse', YOGA_REPO, tmp], {
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   if (ref) {
-    execFileSync('git', ['-C', tmp, 'fetch', '--depth=1', 'origin', ref], {
+    execFileSync('git', ['-C', tmp, 'fetch', 'origin', ref], {
       stdio: ['ignore', 'ignore', 'inherit'],
     });
     execFileSync('git', ['-C', tmp, 'checkout', '--detach', 'FETCH_HEAD'], {
@@ -81,6 +82,12 @@ function fetchSource(): string {
 }
 
 const source = fetchSource();
+recordSourceDates('yoga', {
+  repo: 'graphql-hive/graphql-yoga',
+  mount: '/graphql/yoga-server',
+  repoDir: source,
+  paths: SPARSE_PATHS,
+});
 const website = join(source, 'website');
 
 rmSync(contentDir, { recursive: true, force: true });

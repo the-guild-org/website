@@ -4,6 +4,7 @@ import HeroButton from '~hive/components/landing/HeroButton.astro';
 import SiteFooter from '~hive/components/SiteFooter.astro';
 import SiteNavigation from '~hive/components/SiteNavigation.astro';
 import { absoluteImageUrl, withBase } from '~hive/lib/base-path';
+import { gitDates } from '../../../lib/git-dates';
 import '~hive/styles/global.css';
 import federationDiagram from '~hive/documentation/src/routes/_landing/_light-only/federation/federation-diagram.png';
 import ogImage from '~hive/documentation/src/routes/_landing/_light-only/federation/opengraph-image.png';
@@ -61,12 +62,16 @@ const description =
   'Discover what GraphQL Federation is, how it unifies multiple APIs into a Supergraph, its core benefits, and the building blocks like subgraphs, schema composition and gateway.';
 // The page is an explainer: Article structured data lets search engines and
 // AI search tools treat it as one, beside the breadcrumb trail.
+// The build runs from website/; import.meta.url would name the bundled chunk.
+const federationModified = gitDates('src/pages/graphql/hive/federation.astro')?.modified;
 const articleJsonLd = JSON.stringify({
   '@context': 'https://schema.org',
   '@type': 'Article',
   headline: 'What is GraphQL Federation?',
   description,
   image: absoluteImageUrl(ogImage.src),
+  // Last change to this file; no datePublished, as the page moved here from the Hive repo.
+  ...(federationModified && { dateModified: federationModified }),
   author: { '@type': 'Organization', name: 'The Guild', url: 'https://the-guild.dev/' },
   publisher: { '@type': 'Organization', name: 'The Guild', url: 'https://the-guild.dev/' },
   mainEntityOfPage: 'https://the-guild.dev/graphql/hive/federation',

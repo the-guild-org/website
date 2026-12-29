@@ -5,6 +5,7 @@ import type { ProductDefinition } from '../define';
 export default {
   slug: 'eslint',
   name: 'GraphQL ESLint',
+  title: 'GraphQL ESLint: Lint GraphQL Schemas and Operations',
   shortName: 'ESLint',
   description: 'Lint GraphQL schemas and operations with ESLint.',
   repo: 'graphql-hive/graphql-eslint',

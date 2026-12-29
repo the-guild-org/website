@@ -5,6 +5,7 @@ import type { ProductDefinition } from '../define';
 export default {
   slug: 'apollo-angular',
   name: 'Apollo Angular',
+  title: 'Apollo Angular: GraphQL Client for Angular',
   shortName: 'Apollo Angular',
   description: 'GraphQL client for the Angular framework.',
   repo: 'the-guild-org/apollo-angular',

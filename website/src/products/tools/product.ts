@@ -5,6 +5,7 @@ import type { ProductDefinition } from '../define';
 export default {
   slug: 'tools',
   name: 'GraphQL Tools',
+  title: 'GraphQL Tools: Build GraphQL Schemas in JavaScript',
   shortName: 'Tools',
   description: 'A set of utilities for faster GraphQL development.',
   repo: 'ardatan/graphql-tools',
@@ -12,7 +13,13 @@ export default {
   // TEMPORARY: until ardatan/graphql-tools's website-content-only branch merges.
   contentRef: 'website-content-only',
   sections: [
-    { base: '/docs', dir: 'docs', label: 'Documentation' },
+    {
+      base: '/docs',
+      dir: 'docs',
+      label: 'Documentation',
+      // The generated API reference has ~470 pages: list only the package being read.
+      collapseNav: ['/docs/api'],
+    },
     { base: '/changelogs', dir: 'changelogs', label: 'Changelogs', breadcrumb: 'Changelogs' },
   ],
   redirects: {
