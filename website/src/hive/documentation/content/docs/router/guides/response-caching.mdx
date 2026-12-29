@@ -860,9 +860,9 @@ type Product @key(fields: "id") @cacheTag(format: "product-{$key.id}") {
   it.
 
 Don't start a tag with `subgraph-` or `type-`. Those are the prefixes of the router's own
-[CDN labels](#cache-tag-header), so a tag like `subgraph-products` is the same label as the
-router's, and a CDN purge by either one removes what both cover. Nothing goes stale, but the CDN
-purges more than you meant. The router logs a warning when a `@cacheTag` format starts like that.
+[CDN tags](#cache-tag-header), so a tag like `subgraph-products` is the same tag as the router's,
+and a CDN purge by either one removes what both cover. Nothing goes stale, but the CDN purges more
+than you meant. The router logs a warning when a `@cacheTag` format starts like that.
 
 The router doesn't read cache tags from subgraph response extensions. A tag can only come from a
 field's arguments or an entity's key.
@@ -979,10 +979,10 @@ yourself. `*` isn't allowed.
 
 ### Cache tag header
 
-This header lists labels for everything in the response. When data changes, you purge the CDN by
-label, through the CDN's own API. It's only sent on query responses a CDN is allowed to store.
+This header lists CDN tags for everything in the response. When data changes, you purge the CDN by
+tag, through the CDN's own API. It's only sent on query responses a CDN is allowed to store.
 
-Labels go from broadest to most specific:
+CDN tags go from broadest to most specific:
 
 1. `subgraph-{subgraph}`, for every subgraph the request fetched from
 2. `type-{subgraph}-{type}`, for every cached fetch: the entity's type, or the query root type
@@ -1002,14 +1002,14 @@ Entity keys aren't in the header. To purge one entity at the CDN, give it a tag,
 | `akamai`               | `Edge-Cache-Tag` | `,`         | 8,192 bytes         | 128         | 128      |
 | `custom`               | `header`         | `delimiter` | `max_bytes` (8,192) | no limit    | no limit |
 
-Labels are never left out of the header, because a purge by a missing label wouldn't reach the CDN's
-copy. If a label breaks the CDN's rules (too long, a character it doesn't allow, or the delimiter),
-or the labels don't fit the header's size or tag limit, the response is sent as `private` and
-without the header, the same as a tag that can't be built. These responses are counted in
+CDN tags are never left out of the header, because a purge by a missing tag wouldn't reach the CDN's
+copy. If a tag breaks the CDN's rules (too long, a character it doesn't allow, or the delimiter), or
+the tags don't fit the header's size or tag limit, the response is sent as `private` and without the
+header, the same as a tag that can't be built. These responses are counted in
 `hive.router.response_cache.cdn.private_responses_total`.
 
 On Akamai, `product:42` makes the response private, because Akamai doesn't allow `:` in tags. Use
-`product-42` instead. A tag with a space, or a response with more than 128 labels, is private there
+`product-42` instead. A tag with a space, or a response with more than 128 tags, is private there
 too.
 
 Cloudflare, Fastly and Akamai remove the header before the response reaches users. With `custom`,
