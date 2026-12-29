@@ -370,14 +370,50 @@ These rules only apply to subgraphs that use `@cacheControl`.
 - **The whole fetch** gets the lowest `maxAge` of everything it selects, and is private if anything
   is `PRIVATE`. The client's response gets the lowest lifetime of everything in it.
 - **Entities.** Each entity is judged by its own `__typename`, so one type at `0` doesn't stop other
-  types in the same fetch from being cached. An entity fetched through an interface gets its
-  concrete type's hint, not the interface's.
+  types in the same fetch from being cached. An entity fetched through an interface or union gets
+  its concrete type's hint. Its type's `maxAge` is the default for its fields, see
+  [Different lifetimes in one type](#different-lifetimes-in-one-type).
 - **Hidden types and fields.** Hints on `@inaccessible` types and fields count too, since
   `@requires` and `@key` can fetch them.
 - **With the header.** A hint is stored for the lower of it and the `Cache-Control` lifetime. A hint
   alone is enough to store the response, even with no `Cache-Control` header. The header can still
   say no: with `no-store`, `no-cache`, errors, `Set-Cookie` or a `Vary` outside `key_headers`, the
   response isn't stored.
+
+#### Different lifetimes in one type
+
+In an entity fetch, a type's `maxAge` is the default for its fields. A field can live shorter or
+longer with its own:
+
+```graphql
+type Query {
+  products: [Product]
+}
+
+type Product @key(fields: "id") @cacheControl(maxAge: 60) {
+  id: ID!
+  name: String @cacheControl(maxAge: 3600)
+  rating: Float
+  stock: Int @cacheControl(maxAge: 5)
+}
+```
+
+| Fetch                                      | Lifetime                                                  |
+| ------------------------------------------ | --------------------------------------------------------- |
+| `_entities` with `Product { id name }`     | 3600                                                      |
+| `_entities` with `Product { rating }`      | 60, the type's                                            |
+| `_entities` with `Product { name rating }` | 60                                                        |
+| `_entities` with `Product { name stock }`  | 5                                                         |
+| `{ products { name } }`                    | 60: `products` has no hint, so the list takes `Product`'s |
+
+- Fields fetched together share one entry, so the lowest wins.
+- `@key` fields don't count. The entity is looked up by them, so they can't be out of date. If a
+  type has several keys, that's only the fields in all of them.
+- In a root fetch, a field can only lower the lifetime. The response also holds the list itself:
+  which products there are, and how many. To cache it longer, put a `maxAge` on the field that
+  returns it.
+- If your subgraph sends its own `Cache-Control`, the lower lifetime still wins. Apollo Server never
+  gives a field a longer lifetime than its type, so there `name` would still get 60.
 
 #### Who gets it
 
