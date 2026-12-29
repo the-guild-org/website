@@ -657,7 +657,7 @@ Requests with `no-cache` still share subgraph fetches that are already running. 
 requests for the same data at once still send one request to the subgraph.
 
 <Callout type="warning">
-  [`client_cache_control: false`](/docs/router/configuration/response_cache#client_cache_control)
+  [`client_cache_control_header: false`](/docs/router/configuration/response_cache#client_cache_control_header)
   makes the router ignore these directives. It's for clients that skip the cache without meaning
   harm, like a browser hard reload or `fetch(url, { cache: "reload" })`. It doesn't protect your
   subgraphs from someone who wants to skip the cache on purpose: they can send new variables or a
@@ -934,7 +934,7 @@ response_cache:
     vary: [accept-language]
     cache_tags:
       enabled: true
-      cdn: cloudflare # cloudflare | fastly | akamai | custom
+      provider: cloudflare # cloudflare | fastly | akamai | custom
 ```
 
 The client only gets `Cache-Control` when a header rule forwards it, as above. The router merges the
@@ -995,7 +995,7 @@ purge by the missing tag wouldn't reach the CDN's copy.
 Entity keys aren't in the header. To purge one entity at the CDN, give it a tag, like
 `@cacheTag(format: "product-{$key.id}")`.
 
-| `cdn`                  | Header           | Delimiter   | Header size         | Tag length  | Tags     |
+| `provider`             | Header           | Delimiter   | Header size         | Tag length  | Tags     |
 | ---------------------- | ---------------- | ----------- | ------------------- | ----------- | -------- |
 | `cloudflare` (default) | `Cache-Tag`      | `,`         | 16 KB               | 1,024       | no limit |
 | `fastly`               | `Surrogate-Key`  | space       | 16,384 bytes        | 1,024 bytes | no limit |
@@ -1057,7 +1057,7 @@ request to the invalidation endpoint gets a `response_cache.invalidation` span.
 [Explain a request](#explain-a-request).
 
 **Debug header.** With
-[`debug_header: true`](/docs/router/configuration/response_cache#debug_header), query responses
+[`cache_status_header: true`](/docs/router/configuration/response_cache#cache_status_header), query responses
 carry a [`Cache-Status`](https://www.rfc-editor.org/rfc/rfc9211) header: `hive-router; hit`,
 `hive-router; fwd=uri-miss`, or `hive-router; fwd=uri-miss; detail=partial` when only some parts
 came from the cache. It tells anyone what's cached, so keep it off in production. Behind a CDN, the

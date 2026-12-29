@@ -32,7 +32,7 @@ response_cache:
 
 Turns response caching on.
 
-### `client_cache_control`
+### `client_cache_control_header`
 
 - **Type:** `boolean`
 - **Default:** `true`
@@ -43,7 +43,7 @@ doesn't stop someone who skips the cache on purpose with new variables or querie
 or persisted documents for that. See
 [Client `Cache-Control`](/docs/router/guides/response-caching#client-cache-control).
 
-### `debug_header`
+### `cache_status_header`
 
 - **Type:** `boolean`
 - **Default:** `false`
@@ -272,7 +272,7 @@ A header listing what the response contains, to purge the CDN by.
 | Field       | Type      | Default      | Description                                                                                  |
 | ----------- | --------- | ------------ | -------------------------------------------------------------------------------------------- |
 | `enabled`   | `boolean` | `false`      | Sends the header.                                                                            |
-| `cdn`       | `string`  | `cloudflare` | `cloudflare`, `fastly`, `akamai` or `custom`. Picks the header, delimiter and limits.        |
+| `provider`  | `string`  | `cloudflare` | `cloudflare`, `fastly`, `akamai` or `custom`. Picks the header, delimiter and limits.        |
 | `header`    | `string`  | none         | `custom` only: the header name. Not one the response needs, like `cache-control`.            |
 | `delimiter` | `string`  | none         | `custom` only: one space or printable ASCII character between labels, not a letter or digit. |
 | `max_bytes` | `integer` | `8192`       | `custom` only: the header's largest size.                                                    |
@@ -283,7 +283,7 @@ response_cache:
     vary: [accept-language]
     cache_tags:
       enabled: true
-      cdn: custom
+      provider: custom
       header: X-Cache-Tags
       delimiter: ','
       max_bytes: 8192
