@@ -157,6 +157,9 @@ sum by (subgraph_name) (rate(http_client_request_duration_seconds_count{subgraph
 sum by (subgraph_name) (rate(hive_router_subgraph_request_slot_wait_duration_seconds_count{result="timeout"}[5m]))
 ```
 
+This query misses the first timeout after a router starts. The counter only appears with that
+timeout, so Prometheus has no earlier value to compare it with. It counts every later one.
+
 **Subgraph requests per client request**
 
 ```text
@@ -179,7 +182,7 @@ The thresholds are starting points, so adjust them to what is normal for your AP
 | Too many errors                | Error share above 1% for 5 minutes                                                | Clients get incomplete answers, or send queries that the router rejects      |
 | Slow responses                 | p95 above your target for 10 minutes                                              | Clients wait too long                                                        |
 | One subgraph fails             | Its share of failed requests is above 5% for 5 minutes                            | You know which team to call                                                  |
-| Requests time out in the queue | Any timeout in the last 5 minutes                                                 | The subgraph is too slow, or its connection limit is too low                 |
+| Requests time out in the queue | More than one timeout in 5 minutes                                                | The subgraph is too slow, or its connection limit is too low                 |
 | Supergraph cannot be fetched   | No successful poll for 10 minutes, [see below](#the-supergraph-cannot-be-fetched) | The router cannot reach the schema registry and misses schema updates        |
 | Supergraph fails to load       | [See below](#a-supergraph-fails-to-load)                                          | The router still runs, but on the previous version of your schema            |
 | Router not ready               | `/readiness` returns `503`                                                        | The router has not loaded a supergraph, so it cannot answer GraphQL requests |
@@ -195,6 +198,12 @@ sum by (instance) (
   increase(hive_router_supergraph_poll_total{result=~"updated|not_modified"}[10m])
 ) == 0
 ```
+
+Let the alert wait two minutes before it notifies you (`for: 2m`). Right after a router starts, the
+query can match for a moment, until Prometheus has seen a second successful poll.
+
+A router that starts while its source is unreachable has no successful poll yet, so this query does
+not find it. The *Router not ready* alert does.
 
 Use this alert only if the router polls its source. With Hive Console it always does. A supergraph
 file without a [`poll_interval`](/docs/router/configuration/supergraph#filesystem) is loaded once, so
@@ -223,8 +232,9 @@ if the old schema is still live. The problem is solved when the same metric goes
 `status="ok"`.
 
 <Callout type="warning">
-  While one of these two alerts is active, do not restart, redeploy or scale up the router. A running
-  instance still has the previous supergraph. A new one starts without it and cannot answer requests.
+  If either of these two alerts fires, do not restart, redeploy or scale up the router until the
+  problem is solved, even if the alert has stopped. A running instance still has the previous
+  supergraph. A new one starts without it and cannot answer requests.
 </Callout>
 
 <Callout type="info">
