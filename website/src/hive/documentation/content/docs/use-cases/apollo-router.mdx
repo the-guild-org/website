@@ -1,8 +1,8 @@
 ---
 title: Open Source Alternative to Apollo Router
 description:
-  Hive Router is an MIT-licensed GraphQL Federation router in Rust and an alternative to Apollo
-  Router. See what maps to what and how to try it side by side.
+  Hive Router is an MIT-licensed alternative to Apollo Router, written in Rust. See what maps to
+  what, which defaults differ, and a migration checklist.
 ---
 
 import { Callout } from "@hive/design-system/hive-components/callout";
@@ -108,11 +108,83 @@ PORT=4001 ./hive_router
 
 Hive Router listens on port `4000` by default, the same as Apollo Router, so this starts it on
 `4001` and both can run on one machine. Send it the operations your clients send today and
-compare responses, latency and resource usage with your current router. When you are ready, move the
-settings you rely on across with the table above, starting with
-[header rules](/docs/router/guides/header-manipulation),
-[authentication](/docs/router/security/jwt-authentication) and
-[telemetry](/docs/router/observability/tracing).
+compare responses, latency and resource usage with your current router. When you are ready, follow the
+[migration checklist](#migration-checklist).
+
+## Defaults That Differ
+
+Both routers run without a configuration file, but not with the same settings. Check these before you
+send Hive Router any real traffic:
+
+| Setting                                  | Apollo Router                            | Hive Router                                              | To change it in Hive Router                                                                                  |
+| ---------------------------------------- | ---------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| GraphQL path                             | `/`                                      | `/graphql`                                               | [`http.graphql_endpoint`](/docs/router/configuration/http#graphql_endpoint)                                  |
+| Listen address                           | `127.0.0.1:4000`                         | `0.0.0.0:4000`                                           | [`http.host`](/docs/router/configuration/http#host)                                                          |
+| Health checks                            | `/health` on port `8088`                 | `/health` and `/readiness` on the GraphQL port           | Update your [probes](/docs/router/observability/probes)                                                      |
+| Introspection                            | Off                                      | On                                                       | [`introspection: false`](/docs/router/configuration/introspection)                                           |
+| In-browser IDE                           | Off: a landing page only                 | On ([Laboratory](/docs/router/configuration/laboratory)) | [`laboratory.enabled: false`](/docs/router/configuration/laboratory#enabled)                                 |
+| CSRF prevention                          | On                                       | Off until you add a `csrf` block                         | [`csrf`](/docs/router/configuration/csrf)                                                                    |
+| CORS                                     | Allows GraphOS Studio only               | Off                                                      | [`cors`](/docs/router/configuration/cors)                                                                    |
+| Client request timeout                   | 30 seconds                               | 60 seconds                                               | [`traffic_shaping.router.request_timeout`](/docs/router/configuration/traffic_shaping#routerrequest_timeout) |
+| Subgraph error messages                  | Replaced with `Subgraph errors redacted` | Replaced with `Unexpected error`; `extensions` are kept  | [`error_masking`](/docs/router/configuration/error_masking)                                                  |
+| Automatic persisted queries from clients | On                                       | Not built in: a request with only a hash gets a `400`    | See [step 1](#1-list-what-your-router-does-today)                                                            |
+
+The Apollo Router column is from the documentation of version 2.19.
+
+## Migration Checklist
+
+### 1. List what your router does today
+
+Go through `router.yaml`, your Rhai scripts, native plugins and coprocessors, and find each one in the
+[mapping table](#what-maps-to-what). Look for these four first, because they need a decision before
+you start:
+
+- **Apollo Connectors and `@cacheTag` response caching.** Hive Router does not support them yet.
+- **Automatic persisted queries (APQ).** Turn off hash-only requests in your clients, register the
+  operations as [persisted documents](/docs/router/security/persisted-documents), or add APQ with a
+  plugin based on [this example](https://github.com/graphql-hive/router/tree/main/plugin_examples/apq).
+- **Batched client requests.** Hive Router takes one operation per HTTP request, so turn off query
+  batching in your clients.
+- **Operation metrics in GraphOS.** Apollo Router reports them to GraphOS, and Hive Router reports to
+  [Hive Console](/docs/router/observability/usage_reporting) instead. If schema checks or dashboards
+  depend on them, plan that move too ([step 6](#6-move-usage-reporting-before-you-turn-apollo-router-off)).
+
+### 2. Run Hive Router in staging on the same supergraph
+
+Hive Router reads the same `APOLLO_KEY` and `APOLLO_GRAPH_REF` environment variables as Apollo Router,
+so it can poll the same supergraph without a change to how you publish schemas. Set the
+[defaults that differ](#defaults-that-differ) first.
+
+### 3. Port headers, authentication and limits
+
+Start with [header rules](/docs/router/guides/header-manipulation), since a subgraph that expects an
+`Authorization` header fails without it. Then move [JWT authentication](/docs/router/security/jwt-authentication),
+[CORS](/docs/router/security/cors), [operation limits](/docs/router/security/operation-complexity) and
+[traffic shaping](/docs/router/configuration/traffic_shaping). Rhai scripts usually become
+[expressions](/docs/router/configuration/expressions).
+
+### 4. Connect your monitoring
+
+Send [traces](/docs/router/observability/tracing) and [metrics](/docs/router/observability/metrics) to
+the backend you already use. Metric names are different, so rebuild the dashboards and alerts that you
+need for the cutover: latency, error rate and requests per subgraph.
+
+### 5. Compare responses, then shift traffic
+
+1. Replay or mirror production **queries** to Hive Router and compare the responses with Apollo
+   Router's. Leave mutations out, because a mirrored mutation runs twice.
+2. Send a small share of real traffic, such as 1%, through your load balancer. Watch p95 latency, error
+   codes and the number of requests each subgraph receives.
+3. Raise the share step by step until Hive Router serves everything.
+4. Keep Apollo Router running until you are confident. As long as both load the same supergraph, going
+   back is a load balancer change.
+
+### 6. Move usage reporting before you turn Apollo Router off
+
+Schema checks can only tell which changes are safe if they know which fields clients use. If you move
+to Hive Console, start collecting that data while Apollo Router still serves traffic, with the
+[Hive plugin for Apollo Router](/docs/other-integrations/apollo-router). Your checks then have history
+on the day you switch.
 
 ## Moving the Registry Too
 
