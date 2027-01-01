@@ -211,9 +211,10 @@ value to compare it with, so `increase()` alone does not see it.
    [`query_planner.allow_expose`](/docs/router/configuration/query_planner) to `true` and send the
    header `hive-expose-query-plan: true` with the query.
 5. **Check the queue.** If `hive.router.subgraph.request.slot_wait.duration` is high, requests wait
-   for a free connection slot. Raise the
-   [connection limit](/docs/router/guides/performance-tuning#understanding-connection-limits) or make
-   the subgraph faster.
+   for a free connection slot. If the subgraph is slow, make it faster first, because more
+   connections would only add load. If it has capacity to spare, raise the
+   [connection limit](/docs/router/guides/performance-tuning#understanding-connection-limits) step
+   by step.
 
 ## Find the Cause of Errors
 
