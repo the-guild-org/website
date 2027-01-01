@@ -132,10 +132,11 @@ Polling continues, and the gateway picks up new schema versions once the CDN is 
 
 A gateway that has not loaded a supergraph cannot serve traffic:
 
-- **Hive Router** reports not ready (`503` on `/readiness`) until it loads its first supergraph.
-- **Hive Gateway** reports not ready until it loads its first supergraph.
-- **Apollo Gateway** with `@graphql-hive/apollo` fails to start, because its first fetch from the
-  CDN has no fallback.
+- **Hive Router** starts, reports not ready (`503` on `/readiness`) and keeps trying until it loads
+  its first supergraph.
+- **Hive Gateway** does not listen until its first supergraph is loaded. If that load fails, it exits
+  with an error, so your platform has to start it again.
+- **Apollo Gateway** with `@graphql-hive/apollo` fails to start if its first fetch from the CDN fails.
 
 If your platform starts new instances during an outage (autoscaling, a deploy, a node replacement),
 give them a source that does not depend on the CDN.
@@ -147,47 +148,32 @@ breaker and drop them. Your gateway keeps serving traffic; Hive misses the usage
 
 ## Starting Without the CDN
 
-Copy the latest supergraph out of Hive in CI, for example after each successful schema publish, and
-let your runtime start from that copy:
+Keep a copy of the supergraph where your runtime can always reach it, and update the copy every time
+you publish a schema. Two ways to do that:
 
-```bash
-hive artifact:fetch --artifact supergraph --outputFile supergraph.graphql
-```
+- **With a webhook**: Hive notifies you of each new schema version, and your listener copies the
+  supergraph to your own object storage. The
+  [Self-Hosted Supergraph Mirror](/docs/schema-registry/self-hosted-supergraph-mirror) guide has the
+  full setup, including how Hive Router loads the copy.
+- **In CI**: run the [Hive CLI](/docs/api-reference/cli) after each successful schema publish:
 
-The command reads the CDN endpoint and access key from `--cdn.endpoint` and `--cdn.accessToken`, or
-from the `HIVE_CDN_ENDPOINT` and `HIVE_CDN_ACCESS_TOKEN` environment variables. See the
-[Hive CLI reference](/docs/api-reference/cli).
-
-Then point the runtime at the copy:
-
-- **Hive Router** can load the supergraph from a
-  [file](/docs/router/configuration/supergraph#filesystem) or from your own S3-compatible bucket
-  (Amazon S3, Cloudflare R2, MinIO and others) with the
-  [`storage` source](/docs/router/configuration/supergraph#storage):
-
-  ```yaml title="router.config.yaml"
-  storages:
-    artifacts:
-      type: s3
-      bucket: my-router-artifacts
-      region: eu-west-1
-
-  supergraph:
-    source: storage
-    storage_id: artifacts
-    location: supergraph/current.graphql
-    poll_interval: 30s
+  ```bash
+  hive artifact:fetch --artifact supergraph --outputFile supergraph.graphql
   ```
 
-- **Hive Gateway** can start from a local file: `hive-gateway supergraph ./supergraph.graphql`. With
-  a [shared cache](/docs/gateway/other-features/performance#providing-cache-storage) such as Redis,
+  The command reads the CDN endpoint and access key from `--cdn.endpoint` and `--cdn.accessToken`, or
+  from the `HIVE_CDN_ENDPOINT` and `HIVE_CDN_ACCESS_TOKEN` environment variables.
+
+Then start your runtime from the copy:
+
+- **Hive Router** loads it from a [file](/docs/router/configuration/supergraph#filesystem) or from
+  S3-compatible [object storage](/docs/router/configuration/supergraph#storage).
+- **Hive Gateway** loads it from a file: `hive-gateway supergraph ./supergraph.graphql`. With a
+  [shared cache](/docs/gateway/other-features/performance#providing-cache-storage) such as Redis,
   Hive Gateway also reads the last supergraph from the cache before it fetches from the CDN. The
   cached copy expires after one polling interval (60 seconds if none is set), so it covers restarts
   during a short outage, not a long one.
-- **Apollo Gateway** can take the supergraph from the file as `supergraphSdl`.
-
-With a file or bucket as the source, your runtime picks up a new schema version when CI updates the
-copy, so run the fetch step whenever you publish.
+- **Apollo Gateway** takes the content of the file as `supergraphSdl`.
 
 More information:
 

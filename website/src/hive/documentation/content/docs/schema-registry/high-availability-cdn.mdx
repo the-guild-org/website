@@ -204,7 +204,9 @@ schema and its metadata, and push it to the CDN to make it globally available th
 channel.
 
 The artifacts are stored on an S3 compatible bucket. In order to load them, you need to send a `GET`
-request to the CDN URL with the `X-Hive-CDN-Key` header.
+request to the CDN URL with the `X-Hive-CDN-Key` header. The CDN checks the key and responds with the
+artifact itself. It does not redirect to the storage, so your network only needs to reach the CDN
+(see [Network Requirements](/docs/schema-registry/network-requirements)).
 
 ```mermaid
 sequenceDiagram;
@@ -212,37 +214,21 @@ sequenceDiagram;
     participant CDN
     participant CDN Storage
 
-Consumer->>CDN: Request GET /v1/artifact/HIVE_TARGET_ID/sdl
-CDN->>Consumer: Responds with 302 storage URL
-Consumer->>CDN Storage: GET: storage URL
-CDN Storage->>Consumer: Sends Artifact
+Consumer->>CDN: Request GET /artifacts/v1/TARGET_ID/sdl
+CDN->>CDN Storage: Load artifact
+CDN Storage->>CDN: Artifact
+CDN->>Consumer: Responds with 200 and the artifact
 ```
 
-Here's an example for
+For example:
 
 ```bash copy=false title="Example curl Request for accessing SDL"
-curl -v -H 'X-Hive-CDN-Key: CDN_ACCESS_TOKEN' \
-  https://cdn.graphql-hive.com/v1/HIVE_TARGET_ID/sdl
-
-/artifacts/v1/c7ce447c-f5e6-4f13-87b8-d3051ba3fc45/sdl > GET
-302 < Found
-location < Header: https://6d5bc18cd8d13babe7ed321adba3d8ae.r2.cloudflarestorage.com/artifacts/c7ce447c-f5e6-4f13-87b8-d3051ba3fc45/sdl
-Found.
-```
-
-In case the request was successful (correct authorization header was provided and the artifact
-exists). The CDN will respond with status code `302`. You can now access the artifact via the
-provided URL in the `location` header. The link is valid for 60 seconds.
-
-Adding `-L` to the `curl` command will follow the redirect and return the artifact itself:
-
-```bash copy=false title="Example curl Request for accessing SDL"
-curl -L -H 'X-Hive-CDN-Key: CDN_ACCESS_TOKEN' \
-  https://cdn.graphql-hive.com/v1/HIVE_TARGET_ID/sdl
+curl -H 'X-Hive-CDN-Key: CDN_ACCESS_TOKEN' \
+  https://cdn.graphql-hive.com/artifacts/v1/TARGET_ID/sdl
 
 type Query {
-ping: String
-}%
+  ping: String
+}
 ```
 
 ## CDN Caching
