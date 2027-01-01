@@ -5,6 +5,7 @@ import type { ProductDefinition } from '../define';
 export default {
   slug: 'config',
   name: 'GraphQL Config',
+  title: 'GraphQL Config: One Configuration for All GraphQL Tools',
   shortName: 'Config',
   description: 'One configuration for all your GraphQL tools.',
   repo: 'graphql-hive/graphql-config',

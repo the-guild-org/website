@@ -4,6 +4,7 @@ import HeroButton from '~hive/components/landing/HeroButton.astro';
 import SiteFooter from '~hive/components/SiteFooter.astro';
 import SiteNavigation from '~hive/components/SiteNavigation.astro';
 import { absoluteImageUrl, withBase } from '~hive/lib/base-path';
+import { gitDates } from '../../../lib/git-dates';
 import '~hive/styles/global.css';
 import federationDiagram from '~hive/documentation/src/routes/_landing/_light-only/federation/federation-diagram.png';
 import ogImage from '~hive/documentation/src/routes/_landing/_light-only/federation/opengraph-image.png';
@@ -43,6 +44,13 @@ const faqs: [string, string[]][] = [
     ],
   ],
   [
+    'What is the difference between a GraphQL router and a GraphQL gateway?',
+    [
+      'None in what they do: both are the single entry point that plans each query across your subgraphs and merges the results. "Router" became common when Apollo called its Rust runtime Apollo Router and its JavaScript one Apollo Gateway.',
+      'Hive has one of each, both open source and both serving Federation v1 and v2 supergraphs: <a class="hive-focus underline underline-offset-2" href="/graphql/hive/docs/router">Hive Router</a>, written in Rust, and <a class="hive-focus underline underline-offset-2" href="/graphql/hive/docs/gateway">Hive Gateway</a>, written in TypeScript. <a class="hive-focus underline underline-offset-2" href="/graphql/hive/docs#hive-router-or-hive-gateway">Compare them</a>.',
+    ],
+  ],
+  [
     'Which GraphQL federation gateway is fastest?',
     [
       'The answer depends on many factors. We maintain a reproducible benchmark that compares leading routers under constant and stress tests, reporting RPS, p95/p99.9 latency, CPU, and memory. <a class="hive-focus underline underline-offset-2" href="https://the-guild.dev/graphql/hive/federation-gateway-performance" target="_blank" rel="noreferrer">Check the latest results</a>.',
@@ -54,12 +62,16 @@ const description =
   'Discover what GraphQL Federation is, how it unifies multiple APIs into a Supergraph, its core benefits, and the building blocks like subgraphs, schema composition and gateway.';
 // The page is an explainer: Article structured data lets search engines and
 // AI search tools treat it as one, beside the breadcrumb trail.
+// The build runs from website/; import.meta.url would name the bundled chunk.
+const federationModified = gitDates('src/pages/graphql/hive/federation.astro')?.modified;
 const articleJsonLd = JSON.stringify({
   '@context': 'https://schema.org',
   '@type': 'Article',
   headline: 'What is GraphQL Federation?',
   description,
   image: absoluteImageUrl(ogImage.src),
+  // Last change to this file; no datePublished, as the page moved here from the Hive repo.
+  ...(federationModified && { dateModified: federationModified }),
   author: { '@type': 'Organization', name: 'The Guild', url: 'https://the-guild.dev/' },
   publisher: { '@type': 'Organization', name: 'The Guild', url: 'https://the-guild.dev/' },
   mainEntityOfPage: 'https://the-guild.dev/graphql/hive/federation',

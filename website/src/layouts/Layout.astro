@@ -1,4 +1,5 @@
 ---
+import { searchDescription, searchTitle } from '../lib/seo-text';
 import '../styles/global.css';
 
 interface Props {
@@ -31,7 +32,7 @@ const imageUrl = new URL(image ?? DEFAULT_OG_IMAGE, Astro.site).href;
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content={description} />
+    <meta name="description" content={searchDescription(description)} />
     <link rel="icon" href="/static/favicon.ico" sizes="any" />
     <link rel="icon" href="/static/favicon-dark.ico" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32x32.png" />
@@ -39,7 +40,7 @@ const imageUrl = new URL(image ?? DEFAULT_OG_IMAGE, Astro.site).href;
     <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
     {!noCanonical && <link rel="canonical" href={canonical.href} />}
     <link rel="alternate" type="application/rss+xml" title="The Guild Blog" href="/feed.xml" />
-    <title>{title}</title>
+    <title>{searchTitle(title)}</title>
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content={type} />

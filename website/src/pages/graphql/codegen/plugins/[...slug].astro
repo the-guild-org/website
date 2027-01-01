@@ -18,6 +18,7 @@ import CodegenDocsLayout from '../../../../codegen/layouts/CodegenDocsLayout.ast
 import { getCodegenPluginsNav } from '../../../../codegen/lib/docs-nav';
 import { getPlugin } from '../../../../codegen/lib/plugin-data';
 import { CODEGEN_REPO_URL } from '../../../../codegen/lib/site';
+import { leadParagraph } from '../../../../lib/seo-text';
 
 type PluginEntry = CollectionEntry<'codegenPlugins'>;
 
@@ -55,7 +56,8 @@ const hasProse = (entry.body ?? '').trim().length > 0;
 
 <CodegenDocsLayout
   currentPath={currentPath}
-  description={data.description || `${title} plugin for GraphQL Code Generator.`}
+  description={data.description || undefined}
+  metaDescription={leadParagraph(entry.body ?? '') ?? `${title} plugin for GraphQL Code Generator.`}
   githubUrl={githubUrl}
   headings={headings}
   longPage={(entry.body?.length ?? 0) > 60_000}

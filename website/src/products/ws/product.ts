@@ -5,6 +5,7 @@ import type { ProductDefinition } from '../define';
 export default {
   slug: 'ws',
   name: 'GraphQL over WebSocket',
+  title: 'GraphQL over WebSocket: graphql-ws Server and Client',
   shortName: 'WS',
   description:
     'Coherent, zero-dependency, lazy, simple, GraphQL over WebSocket spec compliant server and client.',

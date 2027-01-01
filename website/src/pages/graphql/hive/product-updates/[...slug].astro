@@ -8,6 +8,7 @@ import Table from '~hive/components/mdx/Table.astro';
 import ProductUpdateLayout from '~hive/layouts/ProductUpdateLayout.astro';
 import { getHeadingHtmlBySlug } from '~hive/lib/docs-markdown';
 import { getCollection, render, type CollectionEntry } from 'astro:content';
+import { articleDateModified, gitDates } from '../../../../lib/git-dates';
 
 type ProductUpdate = CollectionEntry<'productUpdates'>;
 
@@ -38,16 +39,20 @@ const data = entry.data as {
   canonical?: string;
   date: Date | string;
   description: string;
+  seoTitle?: string;
   title: string;
 };
+const date = dateString(data.date);
 ---
 
 <ProductUpdateLayout
   authors={data.authors}
   canonical={data.canonical}
-  date={dateString(data.date)}
+  date={date}
+  dateModified={articleDateModified(entry.filePath ? gitDates(entry.filePath) : undefined, date)}
   description={data.description}
   headings={headings}
+  seoTitle={data.seoTitle}
   title={data.title}
 >
   <Content

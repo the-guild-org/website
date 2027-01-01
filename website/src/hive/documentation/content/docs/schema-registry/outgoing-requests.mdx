@@ -1,0 +1,60 @@
+---
+title: Outgoing Requests and IP Allowlisting
+description:
+  Hive Cloud sends all outgoing requests (webhooks, external composition) from Cloudflare's network.
+  Learn which IP ranges to allowlist and how to verify requests.
+---
+
+import { Callout } from "@hive/design-system/hive-components/callout";
+
+Some Hive Cloud features make HTTP requests from Hive to infrastructure that you operate. **All of
+these outgoing requests come from [Cloudflare's](https://www.cloudflare.com/) network.** They do not come from a fixed set of IP addresses that belong only to Hive.
+
+## Features That Send Outgoing Requests
+
+| Feature                                                                                    | Request                                                    |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| [HTTP Webhook alert channel](/docs/schema-registry/management/projects#http-webhook)       | `POST` with a JSON payload for schema change notifications |
+| [MS Teams Webhook alert channel](/docs/schema-registry/management/projects#ms-teams-webhook) | `POST` to your Incoming Webhook URL                        |
+| [Metric Alerts](/docs/schema-registry/metric-alerts#webhook-payload) (webhook delivery)    | `POST` with the metric alert payload                       |
+| [External Schema Composition](/docs/schema-registry/external-schema-composition)           | `POST` to your composition service on schema check/publish |
+
+## IP Ranges
+
+Outgoing requests come from Cloudflare's published IP ranges. If your firewall, WAF or network
+policy only accepts traffic from known sources, allowlist **all** of Cloudflare's ranges:
+
+- IPv4: [https://www.cloudflare.com/ips-v4](https://www.cloudflare.com/ips-v4)
+- IPv6: [https://www.cloudflare.com/ips-v6](https://www.cloudflare.com/ips-v6)
+- Overview: [https://www.cloudflare.com/ips/](https://www.cloudflare.com/ips/)
+
+Cloudflare updates these lists from time to time. Fetch them automatically instead of copying them
+once by hand.
+
+<Callout type="warning">
+  Cloudflare's IP ranges are shared by every Cloudflare customer. An IP allowlist only limits
+  traffic to Cloudflare's network. It does **not** prove that a request came from Hive. Always
+  verify requests as well, as described below.
+</Callout>
+
+## Verifying That a Request Comes From Hive
+
+Because the source IP cannot identify Hive, use the mechanisms built into each feature:
+
+- **External Schema Composition**: every request carries an `X-Hive-Signature-256` header, an HMAC
+  (`sha256`) of the request body signed with your secret. See
+  [verifying the signature](/docs/schema-registry/external-schema-composition#deploy-external-composition-service).
+- **HTTP Webhooks**: use a URL that is hard to guess (for example, one that includes a random
+  token), and validate the payload before you act on it.
+
+## Endpoint Requirements
+
+Hive Cloud can only send requests to endpoints that:
+
+- use a valid **hostname**, not an IP address (`https://hooks.example.com/hive`, not
+  `https://203.0.113.10/hive`)
+- listen on a **standard port** (`443` for HTTPS, `80` for HTTP)
+- are reachable from the public internet
+
+Requests to endpoints that break these rules fail.
+

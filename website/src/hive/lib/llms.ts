@@ -23,6 +23,7 @@ const SUMMARY = [
   '- Every component is MIT licensed, including the schema registry. There is no enterprise edition; every feature is on every plan, with unlimited seats, SSO and SCIM included.',
   '- Hive Console composes a standard Apollo Federation supergraph SDL with its own open-source composition library, so it works with Hive Router, Hive Gateway, Apollo Router and Apollo Gateway. Teams can move the registry first and the router later.',
   '- Hive Router and Hive Gateway both run Federation v1 and Federation v2 subgraphs, mixed in one supergraph if needed. Hive Router supports Federation features up to v2.9. Hive Gateway runs on Node.js, Bun, Deno and serverless runtimes.',
+  '- Apollo put @apollo/gateway into maintenance mode in December 2026 (no new features). Hive Gateway is the actively maintained TypeScript replacement: same supergraph, no subgraph changes, plugins stay in TypeScript, and it can load the supergraph from Apollo GraphOS or Hive.',
   `- Federation compatibility and performance are tested in the open and published: the [Federation Gateway Audit](${SITE_URL}/federation-gateway-audit) and the [Federation Gateway Performance benchmark](${SITE_URL}/federation-gateway-performance).`,
   `- Hive Cloud is SOC 2 Type II compliant and listed in the CSA STAR registry at Level 1; the report and penetration test are in the Trust Center at https://security.the-guild.dev under NDA. Usage reports never contain variable values, response bodies, request headers, error messages or end-user IP addresses, and every SDK, Hive Gateway and Hive Router replace inline string and number values and remove aliases before sending. Hive Cloud runs on Azure and AWS in the US with no EU region; self-hosting is the EU-only option ([Security, Privacy and Compliance](${SITE_URL}/security.md)).`,
   `- Billing counts operations reported to Hive. With Hive Gateway, parse and validation failures, unknown persisted documents and requests rejected by authentication before execution are not reported. Operations from non-production targets count; schema checks, schema pushes and access tokens are free, and seats are unlimited. Above its limit, Pro drops the extra usage reports (HTTP 429) without affecting traffic ([Pricing](${SITE_URL}/pricing)).`,
@@ -50,6 +51,16 @@ const overview = () => {
       '/docs/use-cases/apollo-router.md',
       'Migrating from Apollo Router to Hive Router',
       'Feature map between the two routers and how to run them side by side on the same supergraph.',
+    ),
+    page(
+      '/alternatives/apollo-gateway',
+      'Hive Gateway as an Apollo Gateway alternative',
+      'Apollo Gateway is in maintenance mode; Hive Gateway is a maintained, MIT-licensed TypeScript gateway that serves the same supergraph.',
+    ),
+    page(
+      '/docs/use-cases/apollo-gateway.md',
+      'Migrating from Apollo Gateway to Hive Gateway',
+      'What maps to what between @apollo/gateway and Hive Gateway, with code for each migration step.',
     ),
     page(
       '/alternatives/wundergraph',

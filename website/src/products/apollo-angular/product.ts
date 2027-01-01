@@ -5,6 +5,7 @@ import type { ProductDefinition } from '../define';
 export default {
   slug: 'apollo-angular',
   name: 'Apollo Angular',
+  title: 'Apollo Angular: GraphQL Client for Angular',
   shortName: 'Apollo Angular',
   description: 'GraphQL client for the Angular framework.',
   repo: 'the-guild-org/apollo-angular',
@@ -16,6 +17,13 @@ export default {
   changelog: 'packages/apollo-angular/CHANGELOG.md',
   redirects: {
     '/docs/features/subscriptions.html': '/docs/data/subscriptions',
+    // Setup moved out of basics/ to get-started; ahead of the wildcard, which
+    // would send it to a data/setup page that does not exist (~50 linking
+    // domains in Ahrefs, December 2026).
+    '/docs/basics/setup': '/docs/get-started',
+    '/docs/basics/setup.html': '/docs/get-started',
+    '/docs/data/setup': '/docs/get-started',
+    '/docs/data/setup.html': '/docs/get-started',
     '/docs/basics/*': '/docs/data/:splat',
     '/docs/features/developer-tooling': '/docs/development-and-testing/developer-tools',
     '/docs/features/developer-tooling.html': '/docs/development-and-testing/developer-tools',

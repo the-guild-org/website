@@ -1,4 +1,5 @@
 ---
+import { sourceDateModified } from '../../lib/source-dates';
 import { basePath, HIVE_SITE_URL, SITE_ORIGIN, withBase } from '../lib/base-path';
 import '../styles/global.css';
 import BaseHead from '../components/BaseHead.astro';
@@ -20,6 +21,11 @@ interface Props {
   canonical?: string;
   currentPath: string;
   description?: string;
+  /**
+   * Search and social description when there is no `description`, such as the
+   * page's first paragraph. Unlike `description`, it is not shown on the page.
+   */
+  metaDescription?: string;
   /** Mount-relative base of the docs tree; other products pass theirs. */
   docsBase?: string;
   /** Label of the breadcrumb root (the docsBase link); defaults to "Docs". */
@@ -52,6 +58,7 @@ const {
   headings,
   longPage,
   markdownUrl,
+  metaDescription,
   navItems,
   navTree,
   searchBase = basePath,
@@ -100,11 +107,16 @@ const pageTitle = title.includes('|') ? title : `${title} | ${section}`;
 // site audits report as "Article page missing Article schema". Both types:
 // TechArticle is the precise one, but Google's Article documentation and
 // Ahrefs only recognise Article, NewsArticle and BlogPosting.
+const dateModified = sourceDateModified(githubUrl, Astro.url.pathname);
 const articleJsonLd = JSON.stringify({
   '@context': 'https://schema.org',
   '@type': ['Article', 'TechArticle'],
   headline: title,
-  description: description ?? title,
+  description: description ?? metaDescription ?? title,
+  // Last change to the page's source (this repo's git history, or the fetched
+  // product repo's). No datePublished: most docs moved here from other repos,
+  // so a first commit here would be the migration, not when they were written.
+  ...(dateModified && { dateModified }),
   url:
     canonical ??
     new URL(Astro.url.pathname.replace(/\.html$/, '').replace(/(.)\/$/, '$1'), SITE_ORIGIN).href,
@@ -133,7 +145,7 @@ const titleId = title.replaceAll(/[\s.,]+/g, '-').toLowerCase();
     <BaseHead
       breadcrumbs={jsonLdBreadcrumbs}
       canonical={canonical}
-      description={description ?? title}
+      description={description ?? metaDescription ?? title}
       imageAlt={title}
       site={site}
       title={pageTitle}

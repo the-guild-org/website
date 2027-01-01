@@ -27,13 +27,14 @@ interface Props {
   authors: Author[];
   canonical?: string;
   date: string;
+  dateModified?: string;
   excerpt: string;
   otherStories: Story[];
   slug: string;
   title: string;
 }
 
-const { authors, canonical, date, excerpt, otherStories, slug, title } = Astro.props;
+const { authors, canonical, date, dateModified, excerpt, otherStories, slug, title } = Astro.props;
 const pageTitle = `${title} | Hive`;
 // Article structured data: without it search engines and AI search tools
 // only see a BreadcrumbList for a case study.
@@ -45,6 +46,7 @@ const caseStudyJsonLd = JSON.stringify({
   headline: title,
   description: excerpt,
   datePublished: date,
+  ...(dateModified && { dateModified }),
   // Most case studies carry no byline; The Guild wrote those.
   author:
     authors.length > 0

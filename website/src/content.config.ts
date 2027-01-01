@@ -57,6 +57,9 @@ const hiveAuthor = z.union([
 // String dates must be ISO days — the product-updates page sorts them
 // lexically and parses them with `new Date(`${date}T00:00:00Z`)`.
 const hiveDate = z.union([z.date(), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]);
+// The page's <title> when the headline is too long for a search result. The
+// headline on the page, the feeds and the structured data keep `title`.
+const hiveSeoTitle = z.string().max(63, 'leaves no room for " | Hive" in 70 characters').optional();
 
 const docs = defineCollection({
   loader: glob({
@@ -79,6 +82,7 @@ const productUpdates = defineCollection({
   }),
   schema: z.looseObject({
     title: z.string(),
+    seoTitle: hiveSeoTitle,
     description: z.string(),
     date: hiveDate,
     authors: z.array(hiveAuthor),
@@ -110,6 +114,7 @@ const hiveBlog = defineCollection({
   }),
   schema: z.looseObject({
     title: z.string(),
+    seoTitle: hiveSeoTitle,
     description: z.string().optional(),
     date: hiveDate,
     authors: z.union([z.string(), z.array(hiveAuthor)]),
@@ -221,31 +226,6 @@ const envelopDocs = defineCollection({
   schema: codegenDocsSchema,
 });
 
-/**
- * GraphQL Mesh content is fetched from the graphql-mesh repo by
- * scripts/mesh/fetch-content.ts (run in prebuild) — gitignored and empty
- * until it runs. v1 is current (served under /v1); v0 stays under /docs.
- */
-const meshContentRoot = './src/mesh/content';
-
-const meshDocs = defineCollection({
-  loader: glob({
-    base: `${meshContentRoot}/v1`,
-    generateId: generateHiveId,
-    pattern: '**/*.{md,mdx}',
-  }),
-  schema: codegenDocsSchema,
-});
-
-const meshChangelogs = defineCollection({
-  loader: glob({
-    base: `${meshContentRoot}/changelogs`,
-    generateId: generateHiveId,
-    pattern: '**/*.md',
-  }),
-  schema: changelogSchema,
-});
-
 const envelopLegacy = defineCollection({
   loader: glob({
     base: envelopContentRoot,
@@ -273,14 +253,6 @@ const inspectorChangelogs = defineCollection({
   schema: changelogSchema,
 });
 
-const meshLegacy = defineCollection({
-  loader: glob({
-    base: `${meshContentRoot}/docs`,
-    generateId: generateHiveId,
-    pattern: '**/*.{md,mdx}',
-  }),
-  schema: codegenDocsSchema,
-});
 // One collection per registry product (src/products/<slug>/product.ts); ids are
 // "<section dir>/<path>" so the shared routes can tell the sections apart.
 const productModules = import.meta.glob<{ default: { slug: string } }>('./products/*/product.ts', {
@@ -313,9 +285,6 @@ export const collections = {
   hiveBlog,
   inspectorChangelogs,
   inspectorDocs,
-  meshChangelogs,
-  meshDocs,
-  meshLegacy,
   productUpdates,
   yogaChangelogs,
   yogaDocs,

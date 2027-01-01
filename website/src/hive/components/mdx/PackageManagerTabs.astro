@@ -1,9 +1,11 @@
 ---
+import './tab-group.css';
+
 const packageManagers = ['npm', 'yarn', 'pnpm', 'bun'];
 ---
 
-<div class="package-manager-tabs" data-package-manager-tabs>
-  <div class="package-manager-tabs-list" role="tablist" aria-label="Package manager">
+<div class="tab-group" data-package-manager-tabs>
+  <div class="tab-group-list" role="tablist" aria-label="Package manager">
     {packageManagers.map((manager, index) => (
       <button
         aria-selected={index === 0}
@@ -22,46 +24,6 @@ const packageManagers = ['npm', 'yarn', 'pnpm', 'bun'];
 </div>
 
 <style>
-  .package-manager-tabs {
-    margin: 1rem 0;
-    overflow: hidden;
-    border: 1px solid var(--color-fd-border);
-    border-radius: 0.75rem;
-    background: var(--color-fd-card);
-  }
-
-  .package-manager-tabs-list {
-    display: flex;
-    overflow-x: auto;
-  }
-
-  button {
-    margin-bottom: -1px;
-    padding: 0.65rem 0.9rem;
-    cursor: pointer;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: transparent;
-    color: var(--color-fd-muted-foreground);
-    font: inherit;
-    font-size: 0.8rem;
-    font-weight: 600;
-  }
-
-  button:hover {
-    color: var(--color-fd-foreground);
-  }
-
-  button[aria-selected='true'] {
-    border-bottom-color: var(--color-blue-500);
-    color: var(--color-fd-foreground);
-  }
-
-  button:focus-visible {
-    outline: 2px solid var(--color-blue-500);
-    outline-offset: -3px;
-  }
-
   :global(.package-manager-tab-panels > .tab-panel > .code-block) {
     margin: 0 -1px -1px;
     border-radius: 0 0 0.75rem 0.75rem;
@@ -121,6 +83,9 @@ const packageManagers = ['npm', 'yarn', 'pnpm', 'bun'];
         });
       });
       tab.addEventListener('keydown', event => {
+        if (event.altKey || event.ctrlKey || event.metaKey) {
+          return;
+        }
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
         const nextIndex =

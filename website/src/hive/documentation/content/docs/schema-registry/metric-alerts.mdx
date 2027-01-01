@@ -248,8 +248,10 @@ type MetricAlertWebhookPayload = {
 ```
 
 <Callout type="warning">
-  Hive Cloud dispatches webhooks from a Cloudflare Worker. Your endpoint must
-  use a valid hostname (not an IP address) on a standard port. Deliveries carry
+  Hive Cloud dispatches webhooks from Cloudflare's network, so requests originate
+  from [Cloudflare's IP ranges](https://www.cloudflare.com/ips/) (see [Outgoing
+  Requests and IP Allowlisting](/docs/schema-registry/outgoing-requests)). Your
+  endpoint must use a valid hostname (not an IP address) on a standard port. Deliveries carry
   an `Idempotency-Key` header, so make your handler idempotent to safely
   tolerate an occasional retry.
 </Callout>

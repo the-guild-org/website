@@ -356,6 +356,13 @@ traces like errors from HTTP GraphQL requests. This includes authentication, par
 and execution errors, making subscription failures visible in the same tracing backend as other
 router traffic.
 
+## Deferred responses
+
+With [`@defer`](/docs/router/guides/defer), the `http.server`, `graphql.operation` and
+`graphql.execute` spans stay open until the last part goes out, and the deferred subgraph calls are
+in the same trace, under `graphql.execute`. The `http.server` span gets `hive.defer.end_reason`:
+`completed`, or `client_disconnect` when the client left before the last part.
+
 ## Troubleshooting
 
 When traces are missing or incomplete, think in layers:

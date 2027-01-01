@@ -2,6 +2,7 @@
 
 import { equal } from 'node:assert/strict';
 import { test } from 'node:test';
+import { jsonConfig } from './config';
 import { shouldHandleFavicon } from './favicon/handler';
 import { shouldHandleFeed } from './feed/handler';
 import { shouldHandleRobotsTxt } from './robots/handler';
@@ -30,6 +31,96 @@ test('preservePath redirects keep the rest of the path and the query', () => {
       '/about-us',
     ),
     'https://the-guild.dev',
+  );
+});
+
+test('Mesh preservePath redirects mirror the feTS pattern onto graphql-mesh.dev', () => {
+  const record = { redirect: 'https://graphql-mesh.dev', preservePath: true };
+  const target = (url: string) => redirectTarget(record, new URL(url), '/graphql/mesh');
+
+  equal(target('https://the-guild.dev/graphql/mesh'), 'https://graphql-mesh.dev/');
+  equal(
+    target('https://the-guild.dev/graphql/mesh/v1/getting-started?x=1'),
+    'https://graphql-mesh.dev/v1/getting-started?x=1',
+  );
+  equal(
+    redirectTarget(
+      { redirect: 'https://graphql-mesh.dev' },
+      new URL('https://the-guild.dev/mesh'),
+      '/mesh',
+    ),
+    'https://graphql-mesh.dev',
+  );
+});
+
+test('Mesh legacy Guild mappings keep their specific destinations', () => {
+  equal(
+    redirectTarget(
+      { redirect: 'https://graphql-mesh.dev/v1/getting-started' },
+      new URL('https://the-guild.dev/graphql/mesh/v1/configuration'),
+      '/graphql/mesh/v1/configuration',
+    ),
+    'https://graphql-mesh.dev/v1/getting-started',
+  );
+  equal(
+    redirectTarget(
+      { redirect: 'https://the-guild.dev/graphql/hive/docs/gateway' },
+      new URL('https://the-guild.dev/graphql/mesh/v1/serve'),
+      '/graphql/mesh/v1/serve',
+    ),
+    'https://the-guild.dev/graphql/hive/docs/gateway',
+  );
+  equal(
+    redirectTarget(
+      { redirect: 'https://the-guild.dev/graphql/hive/docs/gateway', preservePath: true },
+      new URL('https://the-guild.dev/graphql/mesh/v1/serve/subscriptions'),
+      '/graphql/mesh/v1/serve',
+    ),
+    'https://the-guild.dev/graphql/hive/docs/gateway/subscriptions',
+  );
+  equal(
+    redirectTarget(
+      { redirect: 'https://specs.graphql-mesh.dev' },
+      new URL('https://the-guild.dev/graphql/mesh/spec/v1.0'),
+      '/graphql/mesh/spec',
+    ),
+    'https://specs.graphql-mesh.dev',
+  );
+  equal(
+    redirectTarget(
+      { redirect: 'https://graphql-mesh.dev/docs/guides/persisted-operations' },
+      new URL('https://the-guild.dev/graphql/mesh/docs/features/persisted-operations'),
+      '/graphql/mesh/docs/features/persisted-operations',
+    ),
+    'https://graphql-mesh.dev/docs/guides/persisted-operations',
+  );
+  equal(
+    redirectTarget(
+      { redirect: 'https://the-guild.dev/graphql/hive/partners' },
+      new URL('https://the-guild.dev/graphql/mesh/partners'),
+      '/graphql/mesh/partners',
+    ),
+    'https://the-guild.dev/graphql/hive/partners',
+  );
+});
+
+test('Mesh changelogs preservePath to graphql-mesh.dev/changelogs (no home soft-404)', () => {
+  const record = { redirect: 'https://graphql-mesh.dev', preservePath: true };
+  equal(
+    redirectTarget(
+      record,
+      new URL('https://the-guild.dev/graphql/mesh/changelogs/compose-cli'),
+      '/graphql/mesh',
+    ),
+    'https://graphql-mesh.dev/changelogs/compose-cli',
+  );
+  equal(
+    redirectTarget(
+      record,
+      new URL('https://the-guild.dev/graphql/mesh/changelog'),
+      '/graphql/mesh',
+    ),
+    'https://graphql-mesh.dev/changelog',
   );
 });
 
@@ -130,4 +221,37 @@ test('the canonical header is added per request, not to the shared response', ()
   equal(withMarkdownCanonical(notFound, 'https://the-guild.dev/a.md'), notFound);
   const html = new Response('', { headers: { 'content-type': 'text/html' } });
   equal(withMarkdownCanonical(html, 'https://the-guild.dev/a.md'), html);
+});
+
+test('renamed Mesh changelogs match their own mapping before the /graphql/mesh prefix', () => {
+  const mappings = jsonConfig.mappings as Record<
+    string,
+    { redirect?: string; preservePath?: boolean }
+  >;
+  const resolve = (pathname: string) => {
+    const url = new URL(`https://the-guild.dev${pathname}`);
+    const parts = url.pathname.split('/');
+    const match = Object.keys(mappings).find(path =>
+      path.split('/').every((part, index) => parts[index] === part),
+    )!;
+    return redirectTarget(mappings[match] as { redirect: string }, url, match);
+  };
+
+  equal(
+    resolve('/graphql/mesh/changelogs/loaders/grpc'),
+    'https://graphql-mesh.dev/changelogs/omnigraph/grpc',
+  );
+  equal(
+    resolve('/graphql/mesh/changelogs/loaders/sqlite'),
+    'https://graphql-mesh.dev/changelogs/sqlite',
+  );
+  equal(
+    resolve('/graphql/mesh/changelogs/transports/rest'),
+    'https://graphql-mesh.dev/changelogs/transport-rest',
+  );
+  // Changelogs that kept their path still go through the prefix rule.
+  equal(
+    resolve('/graphql/mesh/changelogs/compose-cli'),
+    'https://graphql-mesh.dev/changelogs/compose-cli',
+  );
 });

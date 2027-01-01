@@ -198,3 +198,43 @@ export function buildDocsNav(source: DocsNavSource): DocsNav {
 
   return { items: flatten(tree), tree };
 }
+
+function firstHref(node: DocsNavNode): string | undefined {
+  if (node.type === 'page') return node.external ? undefined : node.href;
+  if (node.href) return node.href;
+  for (const child of node.children) {
+    const href = firstHref(child);
+    if (href) return href;
+  }
+  return undefined;
+}
+
+function holds(node: DocsNavNode, currentPath: string): boolean {
+  if (node.type === 'page') return node.href === currentPath;
+  return node.href === currentPath || node.children.some(child => holds(child, currentPath));
+}
+
+/**
+ * The sidebar with every folder under one of `prefixes` (mount-relative hrefs,
+ * e.g. "/docs/api") that does not hold the current page shown as a single
+ * link to its first page. A generated API reference then contributes only
+ * the branch being read, not all of its pages to every page's HTML.
+ */
+export function collapseNavTree(
+  tree: DocsNavNode[],
+  currentPath: string,
+  prefixes: string[] = [],
+): DocsNavNode[] {
+  if (prefixes.length === 0) return tree;
+  const inScope = (href: string) =>
+    prefixes.some(prefix => href === prefix || href.startsWith(`${prefix}/`));
+  const visit = (node: DocsNavNode): DocsNavNode => {
+    if (node.type === 'page') return node;
+    const href = firstHref(node);
+    if (href && inScope(href) && !holds(node, currentPath)) {
+      return { href, title: node.title, type: 'page' };
+    }
+    return { ...node, children: node.children.map(visit) };
+  };
+  return tree.map(visit);
+}

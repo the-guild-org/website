@@ -5,6 +5,7 @@ import type { ProductDefinition } from '../define';
 export default {
   slug: 'sse',
   name: 'GraphQL over Server-Sent Events',
+  title: 'GraphQL over Server-Sent Events: graphql-sse Library',
   shortName: 'SSE',
   description:
     'Zero-dependency, HTTP/1 safe, simple, GraphQL over Server-Sent Events spec compliant server and client.',

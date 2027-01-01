@@ -1,0 +1,93 @@
+---
+title: 'Apollo Federation Compatibility'
+description:
+  Which Apollo Federation features Hive's schema composition supports, for Federation v1 and
+  Federation v2 subgraphs, and the specification version that introduced each.
+---
+
+import { Callout } from '@hive/design-system/hive-components/callout'
+
+This page describes which [Apollo Federation](/federation) features Hive's schema composition
+supports. Hive Console composes Federation projects with
+[`hive-federation-composition`](https://github.com/graphql-hive/federation-composition-rs), our
+open-source, MIT-licensed composition library written in Rust. It is also published to npm as
+[`@graphql-hive/federation-composition`](https://www.npmjs.com/package/@graphql-hive/federation-composition)
+(a native Node-API addon with a WebAssembly fallback), so you can run the same composition locally.
+
+Federation features ship as part of the
+[Federation specification versions](https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/reference/versions),
+so each feature below is mapped to the version that introduced it. To see which features Hive Router
+can serve at runtime, see [Hive Router compatibility](/docs/router/compatibility).
+
+## Status Legend
+
+| Icon | Meaning               |
+| ---- | --------------------- |
+| ✅   | Fully supported       |
+| ⏳   | Planned / In progress |
+| ❌   | Not supported         |
+
+## Federation Versions
+
+| Version                        | Status | Notes                                                                                           |
+| ------------------------------ | :----: | ----------------------------------------------------------------------------------------------- |
+| **Federation v1** (no `@link`) |   ✅   | Subgraphs without a `@link` to the federation spec are composed as Federation v1 subgraphs.     |
+| **Federation v2.0 – v2.13**    |   ✅   | Selected per subgraph with `@link(url: "https://specs.apollo.dev/federation/v2.x")`.            |
+| **Mixing v1 and v2 subgraphs** |   ✅   | Subgraphs of different versions can be composed into one supergraph.                            |
+| **Federation v2.14 and later** |   ⏳  | A subgraph that links `federation/v2.14` or later fails with `UNKNOWN_FEDERATION_LINK_VERSION`. |
+
+A feature of a supported version that composition cannot handle yet (see the table below) fails with
+an `UNSUPPORTED_FEATURE` error. It is never silently left out of the supergraph.
+
+## Feature Support
+
+| Feature                                                                                           | Status | Notes                                                                                           | Federation Version |
+| ------------------------------------------------------------------------------------------------- | :----: | ----------------------------------------------------------------------------------------------- | ------------------ |
+| **Federation v1 directives** (`@key`, `@extends`, `@external`, `@requires`, `@provides`)          |   ✅   | Fully supported, including `@key(resolvable: false)`                                            | v1                 |
+| **`@tag` and `@inaccessible`**                                                                    |   ✅   | Fully supported. Used by [Schema Contracts](/docs/schema-registry/contracts).                   | v1, v2.0           |
+| **Federation v2 base** (`@key`, `@external`, `@requires`, `@provides`, `@shareable`, `@override`) |   ✅   | Fully supported, including the satisfiability check of the composed supergraph                  | v2.0               |
+| **Custom directives** (`@composeDirective`)                                                       |   ✅   | Fully supported                                                                                 | v2.1               |
+| **Repeatable `@shareable`**                                                                       |   ✅   | Fully supported                                                                                 | v2.2               |
+| **`@interfaceObject`** and `@key` on interfaces                                                   |   ✅   | Fully supported                                                                                 | v2.3               |
+| **Subscriptions**                                                                                 |   ✅   | Fully supported                                                                                 | v2.4               |
+| **Authentication directives** (`@authenticated`, `@requiresScopes`)                               |   ✅   | Fully supported, including transitive auth requirements on `@requires` and `@fromContext`       | v2.5               |
+| **Authorization** (`@policy`)                                                                     |   ✅   | Fully supported                                                                                 | v2.6               |
+| **Progressive `@override`** (`@override(label:)`)                                                 |   ✅   | Fully supported                                                                                 | v2.7               |
+| **Contextual arguments** (`@context` / `@fromContext`)                                            |   ✅   | Fully supported                                                                                 | v2.8               |
+| **Demand control** (`@cost` / `@listSize`)                                                        |   ✅   | Fully supported, also when imported from `https://specs.apollo.dev/cost/v0.1`                   | v2.9               |
+| **Apollo Connectors** (`@connect` / `@source`)                                                    |   ⏳   | Not supported yet. Linking `https://specs.apollo.dev/connect` fails with `UNSUPPORTED_FEATURE`. | v2.10              |
+| **Federation v2.11**                                                                              |   ✅   | No new federation directives                                                                    | v2.11              |
+| **Response caching** (`@cacheTag`)                                                                |   ⏳   | Not supported yet. Using `@cacheTag` fails with `UNSUPPORTED_FEATURE`.                          | v2.12              |
+| **Federation v2.13**                                                                              |   ✅   | No new federation directives                                                                    | v2.13              |
+
+## Composition Capabilities
+
+| Capability                                                                         | Status | Notes                                                                                                                                                                             |
+| ---------------------------------------------------------------------------------- | :----: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Supergraph SDL**                                                                 |   ✅   | Standard supergraph SDL (`join` v0.3 up to v2.6, v0.4 for v2.7, v0.5 from v2.8), usable with Hive Router, Hive Gateway, Apollo Router and any other tool that reads a supergraph. |
+| **Public (API) schema**                                                            |   ✅   | The client-facing schema, without `@inaccessible` elements and federation internals.                                                                                              |
+| **`@link` imports and renaming** (`import: [{ name: "@key", as: "@primaryKey" }]`) |   ✅   | Fully supported, for federation directives and for directives of custom specs.                                                                                                    |
+| **Namespaced federation directives** (`@federation__key`, ...)                     |   ✅   | Directives that are not imported can be used with the `federation__` prefix.                                                                                                      |
+| **Validation and error codes**                                                     |   ✅   | Same validation rules, error messages and error codes as `@apollo/composition`, with the exceptions listed below.                                                                 |
+| **Schema contracts**                                                               |   ✅   | Contracts from `@tag` include and exclude filters. The composed supergraph lists its `@tag` values. See [Schema Contracts](/docs/schema-registry/contracts).                      |
+| **Composition hints**                                                              |   ❌   | Hints (non-blocking warnings) are not produced. Composition returns a supergraph or errors.                                                                                       |
+
+### Validation rules not yet covered
+
+Composition reports almost every error code of `@apollo/composition`. These are not reported yet, so
+a set of subgraphs that `@apollo/composition` rejects with one of them can compose in Hive:
+
+- `DISALLOWED_INACCESSIBLE`
+- `EXTERNAL_ARGUMENT_DEFAULT_MISMATCH`
+- `EXTERNAL_ARGUMENT_TYPE_MISMATCH`
+- `EXTERNAL_COLLISION_WITH_ANOTHER_DIRECTIVE`
+- `UNSUPPORTED_LINKED_FEATURE`
+- `TYPE_WITH_ONLY_UNUSED_EXTERNAL`
+
+<Callout type="info">
+  There is no public specification of Apollo Federation, and `@apollo/composition` is not open
+  source, so complete compatibility cannot be guaranteed. We test our library against the same cases
+  as `@apollo/composition` and keep closing the gaps. If a schema composes differently in Hive than
+  with Apollo's tooling, please contact us or [open an
+  issue](https://github.com/graphql-hive/federation-composition-rs/issues).
+</Callout>

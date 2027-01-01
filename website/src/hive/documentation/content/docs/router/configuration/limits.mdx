@@ -76,6 +76,33 @@ limit on the number of aliases.
 
 The maximum allowed number of aliases in incoming GraphQL operations.
 
+### `max_defers`
+
+- **Default:** `{ n: 4 }`
+
+Limits how many `@defer`s one operation can have, `@defer(if:)` included. Only applies with
+[`defer.enabled`](./defer) on. Operations over the limit fail validation with the
+`MAX_DEFERS_EXCEEDED` error code. Set it to `null` to turn the limit off.
+
+`@defer`s are counted the way they're planned. Every `@defer` is a deferred part with fetches of its
+own, and:
+
+- a fragment's `@defer`s count once for every place the fragment is spread,
+- a `@defer(if:)` with a variable is planned both ways, deferred and not, so the `@defer`s inside it
+  count twice. Nested ones double each level, which this limit keeps bounded.
+
+#### `n`
+
+- **Type:** `integer`
+
+The maximum allowed number of `@defer`s in incoming GraphQL operations.
+
+```yaml title="router.config.yaml"
+limits:
+  max_defers:
+    n: 8
+```
+
 ### `max_request_body_size`
 
 - **Type:** `string`

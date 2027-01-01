@@ -5,6 +5,7 @@
  * preloads, and the page title. Included by every page's <head>.
  */
 import type { ImageMetadata } from 'astro';
+import { searchDescription, searchTitle } from '../../lib/seo-text';
 import { absoluteImageUrl, basePath, HIVE_SITE_URL as SITE_URL, withBase } from '../lib/base-path';
 import FontPreloads from './FontPreloads.astro';
 import defaultImage from '../documentation/src/routes/opengraph-image.png';
@@ -26,6 +27,8 @@ interface Props {
   /** Ancestor breadcrumbs for the JSON-LD trail; the page itself is appended. */
   breadcrumbs?: Breadcrumb[];
   canonical?: string;
+  /** The page's name in the breadcrumb trail, when `title` is a shortened one. */
+  crumbName?: string;
   description: string;
   image?: ImageMetadata | string;
   imageAlt?: string;
@@ -42,12 +45,13 @@ const TWITTER_ACCOUNT = '@TheGuildDev';
 const {
   breadcrumbs = [],
   canonical,
+  title,
+  crumbName = title,
   description,
   image = defaultImage,
   imageAlt = 'GraphQL Hive',
   robots,
   site = { mountPath: basePath, name: 'Hive', url: SITE_URL },
-  title,
   type = 'website',
 } = Astro.props;
 
@@ -77,7 +81,8 @@ const imageHeight = typeof image === 'string' ? undefined : image.height;
 
 // BreadcrumbList structured data, mirroring the old site: provided ancestors
 // followed by the page itself (the bare site root is named after the site).
-const pageCrumbName = currentPath === '' ? SITE_NAME : (title.split('|')[0] ?? title).trim();
+const pageCrumbName =
+  currentPath === '' ? SITE_NAME : (crumbName.split('|')[0] ?? crumbName).trim();
 const breadcrumbJsonLd = JSON.stringify({
   '@context': 'https://schema.org',
   '@type': 'BreadcrumbList',
@@ -89,12 +94,13 @@ const breadcrumbJsonLd = JSON.stringify({
       position: index + 1,
     }),
   ),
-});
+  // A "</script" or "<!--" in a title would end the script element early.
+}).replace(/</g, '\\u003c');
 ---
 
 {/* Rendered here because every page head includes this component. */}
 <FontPreloads />
-<meta name="description" content={description} />
+<meta name="description" content={searchDescription(description)} />
 {robots && <meta name="robots" content={robots} />}
 <link rel="canonical" href={withBase(canonicalUrl)} />
 <link
@@ -122,4 +128,4 @@ const breadcrumbJsonLd = JSON.stringify({
 <meta name="twitter:image" content={imageUrl} />
 <meta name="twitter:image:alt" content={imageAlt} />
 <script is:inline type="application/ld+json" set:html={breadcrumbJsonLd}></script>
-<title>{title}</title>
+<title>{searchTitle(title)}</title>

@@ -8,6 +8,7 @@ import '~hive/styles/global.css';
 import BaseHead from '~hive/components/BaseHead.astro';
 import SiteNavigation from '~hive/components/SiteNavigation.astro';
 import ThemeInit from '~hive/components/ThemeInit.astro';
+import { SITE_ORIGIN } from '~hive/lib/base-path';
 import CodegenFooter from '../../../codegen/components/CodegenFooter.astro';
 import { withBase } from '../../../codegen/lib/base-path';
 import { getPluginNpmInfo, getPlugins } from '../../../codegen/lib/plugin-data';
@@ -31,6 +32,20 @@ const plugins = getPlugins()
     };
   })
   .sort((a, b) => b.downloads - a.downloads);
+
+const pluginListJsonLd = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: 'GraphQL Code Generator plugins and presets',
+  numberOfItems: plugins.length,
+  itemListElement: plugins.map((plugin, index) => ({
+    '@type': 'ListItem',
+    position: index + 1,
+    name: plugin.title,
+    url: new URL(withBase(`/plugins/${plugin.category}/${plugin.key}`), SITE_ORIGIN).href,
+  })),
+  // A "</script" or "<!--" in the content would end the script element early.
+}).replace(/</g, '\\u003c');
 ---
 
 <!doctype html>
@@ -46,6 +61,7 @@ const plugins = getPlugins()
       site={CODEGEN_SITE}
       title="Plugins | GraphQL Code Generator"
     />
+    <script is:inline type="application/ld+json" set:html={pluginListJsonLd} />
   </head>
   <body
     class="bg-beige-100 text-green-1000 min-h-screen font-sans antialiased dark:bg-[rgb(var(--nextra-bg))] dark:text-neutral-200"
