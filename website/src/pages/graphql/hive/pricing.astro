@@ -430,7 +430,11 @@ const comparisonSections: Section[] = [
     icon: ICONS.globeLock,
     rows: [
       {
-        feature: `SOC 2 Type II Certified<br />${smallLink('https://security.the-guild.dev/', 'Learn more')}`,
+        feature: `SOC 2 Type II Certified<br />${smallLink('https://security.the-guild.dev/', 'Trust Center')}`,
+        values: ['yes', 'yes', 'yes'],
+      },
+      {
+        feature: link('/security', 'Security, privacy and vendor reviews'),
         values: ['yes', 'yes', 'yes'],
       },
       {
@@ -444,6 +448,48 @@ const comparisonSections: Section[] = [
     ],
     title: 'Compliance / Security',
   },
+];
+
+const FAQ_LINK = 'hive-focus underline decoration-blue-500 underline-offset-2';
+const faqLink = (href: string, label: string) =>
+  `<a class="${FAQ_LINK}" href="${href}">${label}</a>`;
+
+// Pricing questions from enterprise vendor reviews, appended to the shared FAQ.
+// Billing behaviour is Hive Gateway's and @graphql-hive/apollo's; re-check the
+// usage plugins in graphql-hive/console and graphql-hive/gateway before changing it.
+const pricingFaqs: [string, string][] = [
+  [
+    'Which requests are billed?',
+    `Only operations your gateway or server reports to Hive. With Hive Gateway, requests that fail to parse or validate, unknown persisted documents, requests rejected by authentication before execution and health checks are not reported. Introspection is reported unless you exclude it by operation name (Hive Router never reports it), an operation that fails after execution starts is reported with its success flag off, a response served from the response cache is reported, and each client retry is its own request. If you sample usage, you pay only for the reported operations; use the ${faqLink('/docs/api-reference/client#at-least-once-sampling', '<code>atLeastOnceSampler</code>')} so schema checks still see rare operations.`,
+  ],
+  [
+    'Are subgraph requests billed separately?',
+    'No, as long as you report usage at the gateway only. One client request is one operation, and the subgraph fetches in its query plan are part of the same report. If your subgraphs also report usage, each subgraph report counts as an additional operation, so report from the gateway.',
+  ],
+  [
+    'Do staging environments, schema checks and access tokens count?',
+    "Operations reported from non-production targets count toward your organization's limit, so turn reporting off there, sample it, or exclude operations by name. Schema checks in CI, schema pushes and access tokens cost nothing. Access tokens are not seats, and seats, projects and organizations are unlimited on every plan.",
+  ],
+  [
+    'What happens when we go over our operations limit?',
+    'On Pro, you set a monthly operations limit in billing and can raise it at any time. Above it, the usage endpoint answers with HTTP 429 and the extra reports are dropped; your gateway keeps serving traffic. On Enterprise, usage above the contract limit is still processed and no data is lost; overage is billed as agreed in the order form.',
+  ],
+  [
+    'Which single sign-on protocols do you support?',
+    `OpenID Connect, with Okta, Microsoft Entra ID or any other OIDC provider (${faqLink('/docs/schema-registry/management/sso-oidc-provider', 'setup guide')}). Hive does not support SAML. ${faqLink('/docs/schema-registry/management/scim-provisioning', 'SCIM provisioning')} and ${faqLink('/docs/schema-registry/management/audit-logs', 'audit logs')}, kept for one year with CSV export and an API for your SIEM, are on every plan, Hobby included.`,
+  ],
+  [
+    'What support is included?',
+    `Every paid plan includes support from 09:00 to 17:00 CET on business days, plus 24/7 for critical problems, as set out in our ${faqLink('https://the-guild.dev/graphql/hive/sla.pdf', 'SLA')}. Enterprise adds a dedicated Slack channel and a technical account manager, and uptime terms and service credits are agreed in the Enterprise contract.`,
+  ],
+  [
+    'Can you support a self-hosted Hive Console?',
+    `Yes. Self-hosting is free and open source. If you want us to stand behind it, we offer a supported self-hosted Console as a professional services agreement, answered by the engineers who run Hive Cloud. ${faqLink('https://the-guild.dev/#talk-to-an-engineer', 'Talk to us')} about scope and price.`,
+  ],
+  [
+    'How do you handle security reviews and data protection?',
+    `Hive Cloud is SOC 2 Type II compliant, and usage reports never contain variables, headers, response data or end-user IP addresses. ${faqLink('/security', 'See security, privacy and compliance')} for data retention, data location, the DPA and how to run a vendor review.`,
+  ],
 ];
 
 const CELL_CLASS =
@@ -886,18 +932,6 @@ const smallCtaVariant = {
                       >
                         <path d="M6.66674 10.1134L12.7947 3.98602L13.7374 4.92869L6.66674 11.9994L2.42407 7.75669L3.36674 6.81402L6.66674 10.1134Z"></path>
                       </svg>
-                      99.95% uptime for operation
-                    </span>
-                    <span class="mt-2 flex gap-2 leading-6">
-                      <svg
-                        fill="currentColor"
-                        height="16"
-                        viewBox="0 0 16 16"
-                        width="16"
-                        class="my-1 size-4 text-green-600"
-                      >
-                        <path d="M6.66674 10.1134L12.7947 3.98602L13.7374 4.92869L6.66674 11.9994L2.42407 7.75669L3.36674 6.81402L6.66674 10.1134Z"></path>
-                      </svg>
                       100% uptime for schema registry CDN
                     </span>
                   </li>
@@ -1228,18 +1262,6 @@ const smallCtaVariant = {
                       <Fragment set:html={ICONS.availability} />
                       Availability
                     </strong>
-                    <span class="mt-2 flex gap-2 leading-6">
-                      <svg
-                        fill="currentColor"
-                        height="16"
-                        viewBox="0 0 16 16"
-                        width="16"
-                        class="my-1 size-4 text-green-600"
-                      >
-                        <path d="M6.66674 10.1134L12.7947 3.98602L13.7374 4.92869L6.66674 11.9994L2.42407 7.75669L3.36674 6.81402L6.66674 10.1134Z"></path>
-                      </svg>
-                      99.95% uptime for operation
-                    </span>
                     <span class="mt-2 flex gap-2 leading-6">
                       <svg
                         fill="currentColor"
@@ -1629,7 +1651,7 @@ const smallCtaVariant = {
                       >
                         <path d="M6.66674 10.1134L12.7947 3.98602L13.7374 4.92869L6.66674 11.9994L2.42407 7.75669L3.36674 6.81402L6.66674 10.1134Z"></path>
                       </svg>
-                      99.95% uptime for operation
+                      99.95% uptime for usage reporting and dashboard
                     </span>
                     <span class="mt-2 flex gap-2 leading-6">
                       <svg
@@ -1897,7 +1919,7 @@ const smallCtaVariant = {
 
       <CompanyTestimonials class="mx-4 mt-6 md:mx-6" />
 
-      <FrequentlyAskedQuestions class="mx-4 md:mx-6" />
+      <FrequentlyAskedQuestions class="mx-4 md:mx-6" extraFaqs={pricingFaqs} />
 
       <GetYourAPIGameRightSection class="mx-4 sm:mb-6 md:mx-6" />
     </main>

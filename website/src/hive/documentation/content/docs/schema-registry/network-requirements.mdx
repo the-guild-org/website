@@ -1,0 +1,113 @@
+---
+title: Network Requirements
+description:
+  Hosts and ports your gateway, router and CI need to reach Hive Cloud, why Hive never connects to
+  your runtime, and how to run them behind an HTTP proxy or TLS inspection.
+---
+
+This page lists what your runtime (Hive Gateway, Hive Router, Apollo Gateway or a server with a Hive
+SDK) and your CI need to reach Hive Cloud. It is written for teams whose production network only
+allows outbound calls through an allow-list.
+
+## Hosts and ports
+
+Every call is HTTPS on port 443.
+
+| Host                          | Used by        | Used for                                                                                                                     |
+| ----------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `cdn.graphql-hive.com`        | Runtime        | Supergraph, schema and persisted documents ([high-availability CDN](/docs/schema-registry/high-availability-cdn))            |
+| `cdn-mirror.graphql-hive.com` | Runtime        | The same artifacts, as a fallback on AWS CloudFront ([CDN mirrors](/docs/schema-registry/high-availability-cdn#cdn-mirrors)) |
+| `app.graphql-hive.com`        | Runtime and CI | Usage reporting (`/usage`) from the runtime, and the [Hive CLI](/docs/api-reference/cli) in CI                               |
+| `api.graphql-hive.com`        | Runtime        | Only if you send traces to Hive ([OpenTelemetry](/docs/other-integrations/opentelemetry))                                    |
+
+Your own tools also call `api.graphql-hive.com` when they use the
+[GraphQL API](/docs/api-reference/graphql-api), the
+[audit log API](/docs/api-reference/audit-log-api) or
+[SCIM provisioning](/docs/schema-registry/management/scim-provisioning).
+
+The CDN returns each artifact itself (`200`, or `304` when it has not changed). It does not redirect
+to object storage, so no storage host such as `r2.cloudflarestorage.com` needs to be reachable.
+
+The mirror is only used when you configure it as a second endpoint. Configure both, as shown for
+[Hive Router](/docs/router/configuration/supergraph#multiple-endpoints) and
+[Apollo Gateway](/docs/other-integrations/apollo-gateway#supergraph-sdl-from-the-cdn), so your
+runtime keeps loading artifacts if one network is unavailable.
+
+## Outbound only
+
+Hive never opens a connection to your runtime. Your gateway pulls the supergraph and persisted
+documents from the CDN, and pushes usage reports to `app.graphql-hive.com`.
+
+Some optional features, such as webhooks and external schema composition, send requests from Hive to
+an endpoint you choose. [Outgoing Requests and IP Allowlisting](/docs/schema-registry/outgoing-requests)
+lists them, the IP ranges they come from and how to verify them.
+
+## HTTP proxies and TLS inspection
+
+Your runtime makes three kinds of outbound calls: it fetches the supergraph from the CDN, sends usage
+reports to `app.graphql-hive.com`, and calls your subgraphs. The settings below were tested with the
+official Docker images of Hive Gateway 3.0 and Hive Router 0.6, on a network with no direct internet
+access, through a forward proxy with and without TLS inspection.
+
+### Hive Gateway
+
+| Call            | HTTP proxy                                                 | TLS inspection CA     |
+| --------------- | ---------------------------------------------------------- | --------------------- |
+| CDN supergraph  | `HTTPS_PROXY` with `NODE_USE_ENV_PROXY=1` (and `NO_PROXY`) | `NODE_EXTRA_CA_CERTS` |
+| Usage reporting | `HTTPS_PROXY` with `NODE_USE_ENV_PROXY=1` (and `NO_PROXY`) | `NODE_EXTRA_CA_CERTS` |
+| Subgraphs       | `HTTPS_PROXY` with `NODE_USE_ENV_PROXY=1` (and `NO_PROXY`) | `NODE_EXTRA_CA_CERTS` |
+
+- Node.js ignores `HTTPS_PROXY` unless `NODE_USE_ENV_PROXY=1` is set. Without it, Hive Gateway
+  connects directly and fails on a network that only allows the proxy. The variable needs Node.js
+  22.21, 24.5 or later; the Docker image ships Node.js 26.
+- With it, all three calls go through the proxy. Hosts listed in `NO_PROXY`, such as internal
+  subgraphs, are reached directly.
+- If the proxy inspects TLS, point `NODE_EXTRA_CA_CERTS` at your inspection CA. Node.js adds it to
+  its built-in roots, so it covers all three calls. See
+  [HTTPS in Hive Gateway](/docs/gateway/other-features/security/https#environment-variables).
+
+```sh
+HTTPS_PROXY=http://proxy.internal:3128
+NO_PROXY=subgraphs.internal
+NODE_USE_ENV_PROXY=1
+NODE_EXTRA_CA_CERTS=/etc/ssl/corp-ca.crt
+```
+
+The Docker image sets `NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt` by default. Set it
+to your own file, or mount a bundle that includes your CA at that path.
+
+### Hive Router
+
+| Call            | HTTP proxy                              | TLS inspection CA                                                                   |
+| --------------- | --------------------------------------- | ----------------------------------------------------------------------------------- |
+| CDN supergraph  | `HTTPS_PROXY` (and `NO_PROXY`)          | `SSL_CERT_FILE`                                                                     |
+| Usage reporting | `HTTPS_PROXY` (and `NO_PROXY`)          | `SSL_CERT_FILE`                                                                     |
+| Subgraphs       | Not supported: always connects directly | [`traffic_shaping.all.tls.cert_file`](/docs/router/security/tls) or `SSL_CERT_FILE` |
+
+- `HTTPS_PROXY` works without any other setting for the CDN and usage reporting.
+- Subgraph calls ignore `HTTPS_PROXY`, so your subgraphs must be reachable from the router without
+  a proxy.
+- If the proxy inspects TLS, set `SSL_CERT_FILE` to a bundle that holds the public roots and your
+  inspection CA, for example `cat /etc/ssl/certs/ca-certificates.crt corp-ca.crt > bundle.crt`. The
+  Docker image sets `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` by default.
+- For subgraphs, `traffic_shaping.all.tls.cert_file` (or the per-subgraph setting) replaces the
+  default roots, `SSL_CERT_FILE` included, so list every CA your subgraphs need in it.
+
+```sh
+HTTPS_PROXY=http://proxy.internal:3128
+SSL_CERT_FILE=/etc/ssl/bundle.crt
+```
+
+For a setup these tests do not cover, such as a proxy that requires authentication,
+[contact us](https://the-guild.dev/#talk-to-an-engineer).
+
+## Private connectivity
+
+Hive Cloud has no private link today. Two ways to keep Hive out of your runtime's critical path:
+
+- Load the supergraph from your own file or object storage, so your runtime starts without reaching
+  the Hive CDN. A webhook can keep the copy current
+  ([Self-Hosted Supergraph Mirror](/docs/schema-registry/self-hosted-supergraph-mirror)), and so can
+  a step in your CI
+  ([Starting Without the CDN](/docs/schema-registry/high-availability-resilience#starting-without-the-cdn)).
+- [Self-host Hive Console](/docs/schema-registry/self-hosting/get-started) inside your network.

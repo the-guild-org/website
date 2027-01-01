@@ -130,6 +130,17 @@ type Order @key(fields: "id") {
 - **No gateway config needed**: Works automatically without `progressiveOverride` function
 - **Stable per operation**: Same query → same percentage bucket
 
+### Composition, Checks and Other Runtimes
+
+Hive Console composition and schema checks accept both kinds of label: `percent(N)` with N from 0 to
+100 (decimals allowed), and custom labels made of letters, digits and `_ - : . /`, starting with a
+letter. [Hive Router](/docs/router/configuration/override_labels) applies `percent(N)` labels
+automatically too, and evaluates custom labels with `override_labels`.
+
+Apollo Gateway does not evaluate progressive override labels, so a labelled `@override` takes effect
+only for traffic served by Hive Gateway or Hive Router. You can publish labelled fields while Apollo
+Gateway still serves production, and roll them out once traffic moves to a Hive runtime.
+
 ### Percentage vs Labels
 
 | Approach                | Use When                                      | Pros                         | Cons                    |
