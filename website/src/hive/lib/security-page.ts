@@ -10,10 +10,10 @@ import { HIVE_SITE_URL } from './base-path';
  *
  * Statements were checked in January 2027 against the SLA, the Terms of Use, the
  * public policies in the Trust Center and the source code, and by reading real
- * usage reports from Hive Gateway 3.0 and Hive Router 0.6. The DPA itself is only
- * available on request, so facts that cite a DPA section come from The Guild's
- * own answers to vendor reviews. Re-check before changing a fact, and never add
- * customer names, volumes or prices quoted to a customer.
+ * usage reports from Hive Gateway 3.0 and Hive Router 0.6. Facts that cite a DPA
+ * section were checked against the EU/UK and US templates of June 2026, which
+ * share the same sections 1 to 13. Re-check before changing a fact, and never
+ * add customer names, volumes or prices quoted to a customer.
  */
 
 export const SECURITY_TITLE = 'Security, Privacy and Compliance';
@@ -50,6 +50,7 @@ penetration test and the EU/UK Data Processing Agreement (DPA) there.
 | --- | --- | --- |
 | Accounts | Email address, display name and sign-in method of your Console users | Until the account is deleted |
 | Organization | Projects, targets, members, roles, access tokens and alert channels | Until you delete them |
+| Billing, if you pay by card | Your billing email address. Stripe collects and keeps your card and billing address, and full card numbers never reach Hive | Until you delete the organization |
 | Schemas and schema history | Every schema version you publish, with service names and URLs | While the target exists |
 | Schema checks | The checked schema, the changes found, the author and the commit | The same time as usage reports |
 | Usage reports | See [the next section](#what-a-usage-report-contains) | 7 days on Hobby, 90 days on Pro, 1 year or more on Enterprise |
@@ -104,7 +105,8 @@ and the
 - The schema registry CDN runs on Cloudflare's global network, with a full replica on AWS
   CloudFront ([high-availability CDN](/docs/schema-registry/high-availability-cdn)).
 - Transfers of personal data from the EEA and the UK are covered by the Standard Contractual
-  Clauses, which the DPA incorporates (section 7).
+  Clauses and, for the UK, its international data transfer addendum. The DPA incorporates both
+  (section 7).
 - Engineers who can access production customer data work from Israel, which has an EU adequacy
   decision, from the EU and from the US.
 - If your data must stay in the EU, self-host Hive Console. It is the same software as Hive Cloud,
@@ -165,11 +167,11 @@ Every plan, Hobby included, has:
 - **Our role**: for the customer personal data processed in Hive, The Guild acts as your
   processor and follows your documented instructions (DPA section 2). Our
   [privacy policy](/privacy-policy) covers the data we control ourselves, such as our website.
-- **Subprocessors**: the current list is public in the [Trust Center](${SUBPROCESSORS}). We notify
-  you before adding a subprocessor, and you have 14 days to object (DPA section 6).
+- **Subprocessors**: our public list is in the [Trust Center](${SUBPROCESSORS}). We notify you of
+  each new subprocessor, and you then have 14 days to object in writing (DPA section 6).
 - **Breach notification**: we notify you without undue delay after we become aware of a personal
-  data breach that affects your data. The notice gives you what you need for your own reporting
-  duties: what happened, the data affected and the measures taken (DPA section 9).
+  data breach that affects your data (DPA section 9). The notice gives you what you need for your
+  own reporting duties: what happened, the data affected and the measures taken.
 - **Data-subject requests**: we assist you under DPA section 8. Usage reports are designed to hold no
   personal data: no variables, headers or end-user IP addresses, and inline strings and numbers are
   stripped. For your Console users, we delete their account data on request.
@@ -183,8 +185,8 @@ Every plan, Hobby included, has:
 - **Deleting an organization** deletes its projects, schemas and settings
   ([organizations](/docs/schema-registry/management/organizations)). Usage reports, traces and audit
   logs are never kept longer than the periods above. If you need them deleted sooner, ask us.
-- **At the end of a contract**: you choose deletion or return of your data (DPA section 11). Ask for
-  a copy of your content within 30 days
+- **At the end of a contract**: you choose whether we delete or return the personal data we process
+  for you (DPA section 11). Ask for a copy of your content within 30 days
   ([Terms of Use](https://the-guild.dev/graphql/hive/terms-of-use.pdf), section 13.5). Our Data
   Management Policy, public in the [Trust Center](${TRUST_CENTER}), has us delete customer accounts
   and data within 60 days.
@@ -236,7 +238,7 @@ export const SECURITY_FAQS: [string, string][] = [
   ],
   [
     'How quickly will you notify us of a data breach?',
-    'Without undue delay after we become aware of a personal data breach that affects your data, with what you need for your own reporting duties: what happened, the data affected and the measures taken. This is section 9 of our DPA.',
+    'Without undue delay after we become aware of a personal data breach that affects your data (section 9 of our DPA). The notice gives you what you need for your own reporting duties: what happened, the data affected and the measures taken.',
   ],
   [
     'Who at The Guild can access our data?',
