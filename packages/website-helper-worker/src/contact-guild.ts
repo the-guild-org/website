@@ -27,7 +27,7 @@ export async function handleContactUs(options: {
   // the email and a value in Crisp.
   const heardFrom =
     typeof body?.heardFrom === 'string'
-      ? body.heardFrom.replace(/\s+/g, ' ').trim().slice(0, 200)
+      ? truncate(body.heardFrom.replace(/\s+/g, ' ').trim(), 200)
       : '';
   const turnstileToken = typeof body?.turnstileToken === 'string' ? body.turnstileToken : '';
 
@@ -99,8 +99,13 @@ async function addContactToCrisp(
       Details: `Contacted us through our website`,
       // Crisp allows only letters, digits, "_" and "-" in a key, and 120 characters in a value.
       // The email has the whole answer.
-      ...(contact.heardFrom && { heard_about_us_from: contact.heardFrom.slice(0, 120) }),
+      ...(contact.heardFrom && { heard_about_us_from: truncate(contact.heardFrom, 120) }),
     },
     color: 'grey',
   });
+}
+
+/** Cuts the text to `length` characters. Drops half an emoji at the cut, which is not valid text. */
+function truncate(text: string, length: number) {
+  return text.slice(0, length).replace(/[\uD800-\uDBFF]$/, '');
 }
