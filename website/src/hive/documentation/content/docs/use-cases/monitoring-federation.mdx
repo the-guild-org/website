@@ -1,0 +1,302 @@
+---
+title: How to Monitor GraphQL Federation in Production
+sidebarTitle: Monitoring federation
+description:
+  What to measure on a federated GraphQL API, the Prometheus queries and alerts to start with, and
+  how to trace a slow query to the subgraph behind it.
+---
+
+import { Callout } from "@hive/design-system/hive-components/callout";
+
+In a federated API, one client request turns into requests to several subgraphs. Clients only see
+the router, so a slow or broken subgraph looks like a slow or broken API. Good monitoring answers
+two questions quickly: is the API healthy for clients, and if it is not, which subgraph is
+responsible?
+
+This guide covers what to measure, which alerts to start with, and how to get from an alert to its
+cause. The examples use [Hive Router](/docs/router) and Prometheus. If you run Hive Gateway, see
+[its section](#hive-gateway).
+
+## Do Not Rely on HTTP Status Codes
+
+A GraphQL response can be `200 OK` and still miss data, because errors are part of the response body.
+When one subgraph is down, clients often get a `200` with some fields set to `null`. A dashboard that
+only counts `5xx` responses shows a healthy API.
+
+Hive Router marks such a response as failed in all of its signals:
+
+- **Metrics:** the `graphql.response.status` label is `error`.
+- **Traces:** the `graphql.operation` span and the root span have the `Error` status.
+- **Access logs:** `error_count` is above zero, and `partial_response` is `true` when the response
+  has both data and errors.
+
+Build your dashboards and alerts on these instead of the HTTP status.
+
+## What to Measure
+
+| Question                                       | Metric in Hive Router                                                                              |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Do clients get fast answers?                   | p95 and p99 of `http.server.request.duration`                                                      |
+| Do they get complete answers?                  | The same metric by `graphql.response.status`, and `hive.router.graphql.errors_total` by `code`     |
+| Which subgraph is slow or failing?             | `http.client.request.duration` by `subgraph.name`                                                  |
+| How many subgraph requests does a query cause? | The count of `http.client.request.duration` divided by the count of `http.server.request.duration` |
+| Is the router itself slow?                     | `hive.router.request.overhead.duration` next to `hive.router.request.external_wait.duration`       |
+| Do requests queue for a subgraph?              | `hive.router.subgraph.request.slot_wait.duration`                                                  |
+| Did the latest supergraph load?                | `hive.router.supergraph.poll.total` and `hive.router.supergraph.process.duration`                  |
+
+Metrics tell you that something is wrong and where. Traces show why one query is slow, and usage
+reporting shows which clients and operations are affected. You need all three.
+
+The [metrics reference](/docs/router/observability/metrics#metrics-reference) explains every metric
+and label.
+
+## Set Up Hive Router
+
+### Metrics and Traces
+
+This configuration serves metrics for Prometheus on their own port and sends 10% of traces to an
+OpenTelemetry collector:
+
+```yaml title="router.config.yaml"
+telemetry:
+  resource:
+    attributes:
+      service.name: hive-router
+  metrics:
+    exporters:
+      - kind: prometheus
+        enabled: true
+        port: 9090
+        path: /metrics
+  tracing:
+    collect:
+      sampling: 0.1
+      # Follow the sampling decision of the caller
+      parent_based_sampler: true
+    propagation:
+      trace_context: true
+    exporters:
+      - kind: otlp
+        enabled: true
+        protocol: http
+        endpoint: https://otel-collector.example.com/v1/traces
+```
+
+- **Keep `port` set.** Without it, the router serves metrics on the same port as your public GraphQL
+  endpoint.
+- **Instrument your subgraphs too.** The router passes the trace on in the W3C `traceparent` header.
+  A subgraph that continues the trace shows you its resolvers and database calls. One that does not
+  is a single span without details.
+
+Metrics can also go to an [OTLP backend](/docs/router/observability/metrics#send-metrics-to-otlp-compatible-backends),
+and traces to [Datadog](/docs/router/observability/tracing#send-traces-through-native-datadog-tracing).
+
+### Logs
+
+Logs need no setup. At the default `info` level, the router writes one JSON line per request with the
+operation name, the client, the subgraphs it called, the number of errors, the duration and the
+`trace_id`. See [logging](/docs/router/observability/logging).
+
+### Usage Reporting
+
+[Usage reporting](/docs/router/observability/usage_reporting) sends operations to Hive Console, which
+shows requests, error rate and latency per operation and per client. Ask every client to send the
+`graphql-client-name` and `graphql-client-version` headers, so you know whom to contact when one
+operation misbehaves.
+
+## Prometheus Queries to Start With
+
+In Prometheus, the dots in metric names become underscores and the unit is added at the end:
+`http.server.request.duration` becomes `http_server_request_duration_seconds`.
+
+**p95 latency for clients**
+
+```text
+histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket[5m])))
+```
+
+**Share of responses with GraphQL errors**
+
+```text
+sum(rate(http_server_request_duration_seconds_count{graphql_response_status="error"}[5m]))
+/
+sum(rate(http_server_request_duration_seconds_count[5m]))
+```
+
+**GraphQL errors per second, by code**
+
+```text
+sum by (code) (rate(hive_router_graphql_errors_total[5m]))
+```
+
+**p95 latency per subgraph**
+
+```text
+histogram_quantile(0.95, sum by (le, subgraph_name) (rate(http_client_request_duration_seconds_bucket[5m])))
+```
+
+**Share of failed requests per subgraph**
+
+```text
+sum by (subgraph_name) (rate(http_client_request_duration_seconds_count{graphql_response_status="error"}[5m]))
+/
+sum by (subgraph_name) (rate(http_client_request_duration_seconds_count[5m]))
+```
+
+**Subgraph requests per client request**
+
+```text
+sum(rate(http_client_request_duration_seconds_count{subgraph_name!=""}[5m]))
+/
+sum(rate(http_server_request_duration_seconds_count[5m]))
+```
+
+Watch the last one after each deploy. If it jumps, a schema change gave common queries a longer query
+plan, or a client started to send a heavier query.
+
+## Alerts Worth Having
+
+Start with the first two, because they describe what clients notice. The others point to the cause.
+The thresholds are starting points, so adjust them to what is normal for your API.
+
+| Alert                          | Example condition                                                               | What it means                                                               |
+| ------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Too many errors                | Error share above 1% for 5 minutes                                              | Clients get incomplete answers                                              |
+| Slow responses                 | p95 above your target for 10 minutes                                            | Clients wait too long                                                       |
+| One subgraph fails             | Its share of failed requests is above 5% for 5 minutes                          | You know which team to call                                                 |
+| Requests time out in the queue | Any `SUBGRAPH_REQUEST_SLOT_TIMEOUT` error                                       | The subgraph is too slow, or its connection limit is too low                |
+| Supergraph cannot be fetched   | `hive_router_supergraph_poll_total{result="error"}` keeps growing for 10 minutes | The router cannot reach the schema registry and misses schema updates       |
+| Supergraph fails to load       | See the query below                                                             | The router still runs, but on the previous version of your schema           |
+| Router not ready               | `/readiness` returns `503`                                                      | The router has not loaded a supergraph, so it cannot answer GraphQL requests |
+
+A supergraph that fails to load is easy to miss. The router keeps serving the previous one and
+`/readiness` stays `200`, so nothing looks broken, but your latest schema change is not live. This
+query finds it:
+
+```text
+increase(hive_router_supergraph_process_duration_seconds_count{status="error"}[15m]) > 0
+or
+(
+  hive_router_supergraph_process_duration_seconds_count{status="error"}
+  unless
+  hive_router_supergraph_process_duration_seconds_count{status="error"} offset 15m
+)
+```
+
+The part after `or` is for the first failure since the router started. Prometheus has no earlier
+value to compare it with, so `increase()` alone does not see it.
+
+<Callout type="info">
+  If you send usage reports to Hive Console, [metric alerts](/docs/schema-registry/metric-alerts)
+  cover error rate, latency and traffic without Prometheus. They notify Slack, Microsoft Teams or a
+  webhook.
+</Callout>
+
+## Find the Cause of a Slow Query
+
+1. **Is it the router or a subgraph?** Compare `hive.router.request.overhead.duration` with
+   `hive.router.request.external_wait.duration`. The second one is the time spent waiting for
+   subgraphs and coprocessors.
+2. **Which subgraph is it?** Look at p95 per subgraph. If every subgraph is fast and the query is
+   still slow, its subgraph requests probably run one after another.
+3. **Open a trace of the slow operation.** Each subgraph request is a `graphql.subgraph.operation`
+   span:
+   - One long span means that this subgraph is slow. Continue in the subgraph's own spans. Many small
+     database queries under one request are the N+1 problem, so load entities in batches in the
+     reference resolver.
+   - A staircase of spans means that each request waits for data from the previous one. Use
+     `@shareable` or `@provides` so that an earlier subgraph can return the field, or move the field.
+4. **Read the query plan.** It shows which requests run in parallel and which run in sequence. In
+   development or staging, set
+   [`query_planner.allow_expose`](/docs/router/configuration/query_planner) to `true` and send the
+   header `hive-expose-query-plan: true` with the query.
+5. **Check the queue.** If `hive.router.subgraph.request.slot_wait.duration` is high, requests wait
+   for a free connection slot. If the subgraph is slow, make it faster first, because more
+   connections would only add load. If it has capacity to spare, raise the
+   [connection limit](/docs/router/guides/performance-tuning#understanding-connection-limits) step
+   by step.
+
+## Find the Cause of Errors
+
+1. **Look at the codes.** Codes that start with `SUBGRAPH_` or `SUBREQUEST_`, such as
+   `SUBGRAPH_REQUEST_TIMEOUT`, mean that the router did not get a valid answer from a subgraph.
+   `GRAPHQL_VALIDATION_FAILED` means that a client sent a query that does not match your schema.
+2. **Open a failed trace.** Every error is an event on the `graphql.operation` span, with the
+   subgraph in `hive.error.subgraph_name` and the field in `hive.error.path`.
+3. **Use the message from your telemetry, not from the response.** Hive Router
+   [masks the messages of subgraph errors](/docs/router/security/error-masking) by default, so clients
+   see `Unexpected error`. Your telemetry keeps the original message.
+4. **Find out who is affected.** Hive Console shows the error rate per operation and per client.
+
+## Common Mistakes
+
+- **Too many values in one label.** Clients choose operation names, so a public API can create an
+  unlimited number of time series. If you do not use
+  [persisted documents](/docs/router/security/persisted-documents), turn that label off:
+
+  ```yaml title="router.config.yaml"
+  telemetry:
+    metrics:
+      instrumentation:
+        instruments:
+          http.server.request.duration:
+            attributes:
+              graphql.operation.name: false
+  ```
+
+- **`/health` as a readiness check.** It only says that the HTTP server is up. Use
+  [`/readiness`](/docs/router/observability/probes) to decide whether an instance can get traffic.
+- **`debug` logs in production.** They slow the router down. Raise the level only for a short time.
+- **Alerts on every signal.** Send people a notification for what clients notice. Put the rest on a
+  dashboard.
+
+## Hive Gateway
+
+[Hive Gateway](/docs/gateway) has the same kinds of signals with different names. Turn on the
+Prometheus metrics in the configuration file, and they are served on `/metrics`:
+
+```ts title="gateway.config.ts"
+import { defineConfig } from "@graphql-hive/gateway";
+
+export const gatewayConfig = defineConfig({
+  prometheus: {
+    metrics: {
+      graphql_yoga_http_duration: true,
+      graphql_gateway_subgraph_execute_duration: true,
+      graphql_gateway_subgraph_execute_errors: true,
+      graphql_envelop_error_result: true,
+      graphql_envelop_schema_change: true,
+    },
+  },
+});
+```
+
+| Question                           | Metric in Hive Gateway                                                                                 |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Do clients get fast answers?       | `graphql_yoga_http_duration`                                                                           |
+| Do they get complete answers?      | `graphql_envelop_error_result`                                                                         |
+| Which subgraph is slow or failing? | `graphql_gateway_subgraph_execute_duration` and `graphql_gateway_subgraph_execute_errors`, by `subgraphName` |
+| Did the schema change?             | `graphql_envelop_schema_change`                                                                        |
+
+There is a ready-made [Grafana dashboard](https://grafana.com/grafana/dashboards/21777). For traces
+and all other metrics, see [monitoring and tracing](/docs/gateway/monitoring-tracing).
+
+## Frequently Asked Questions
+
+### Do I need distributed tracing for GraphQL Federation?
+
+Yes, as soon as you have to explain a slow query. Metrics show that a subgraph is slow, but only a
+trace shows which subgraph requests ran one after another for one query. Start with a low sampling
+rate, such as 10%.
+
+### Can I monitor Apollo Router or Apollo Gateway with Hive?
+
+Yes. Hive Console collects usage data from [Apollo Router](/docs/other-integrations/apollo-router)
+and [Apollo Gateway](/docs/other-integrations/apollo-gateway), so you get the same insights and alerts
+while you keep your current router.
+
+### Who should get the alerts?
+
+Alerts about the whole API go to the team that runs the router. Alerts about one subgraph go to the
+team that owns it. The `subgraph.name` label is on every subgraph metric, so you can route alerts by
+it.
