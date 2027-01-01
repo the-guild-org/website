@@ -1,0 +1,132 @@
+---
+title: Data Stored on Hive Cloud
+description:
+  An overview of the data Hive Cloud stores about your account, organization, schemas and GraphQL
+  usage, and how long it is kept.
+---
+
+import { Callout } from "@hive/design-system/hive-components/callout";
+
+This page lists the data that Hive Cloud (`app.graphql-hive.com`) stores when you use it, grouped by
+feature, and how long each kind of data is kept. If you
+[self-host Hive](/docs/schema-registry/self-hosting/get-started), all of this data stays in your own
+infrastructure instead.
+
+For how we handle personal data in legal terms, see the
+[Privacy Policy](/graphql/hive/privacy-policy.pdf).
+
+<Callout type="info">
+  Hive never receives the **variables** or the **responses** of your GraphQL operations. Usage
+  reporting sends metadata about operations (which schema coordinates were used, how long they took,
+  whether they failed), not the data that flows through your API.
+</Callout>
+
+## Overview
+
+| Data                        | Examples                                                         | Retention                                       |
+| --------------------------- | ---------------------------------------------------------------- | ----------------------------------------------- |
+| Account data                | Email address, display name, sign-in method                      | Until the account is deleted                    |
+| Organization data           | Organizations, projects, targets, members, roles, access tokens  | Until the resource is deleted                   |
+| Schemas                     | SDL of every published schema version, service names and URLs    | Until the target is deleted                     |
+| Schema checks               | Checked SDL, detected changes, author and commit                 | 7 days (Hobby), 90 days (Pro), Enterprise: 1 year minimum, customizable |
+| Usage data                  | Operation documents, schema coordinates, client name and version | 7 days (Hobby), 90 days (Pro), Enterprise: 1 year minimum, customizable |
+| App deployments             | Persisted documents and their hashes                             | Until the app deployment is retired or deleted  |
+| Metric alert activity       | Alert state changes and deliveries                               | 7 days (Hobby, Pro), 30 days (Enterprise)       |
+| Audit logs                  | Actor, action, affected resource, IP address                     | 1 year                                          |
+
+## Account Data
+
+When you sign up, Hive stores:
+
+- your **email address** and **display name**,
+- the **sign-in method** you used (email and password, a social login, or your organization's
+  [OpenID Connect provider](/docs/schema-registry/management/sso-oidc-provider)),
+- the organizations you belong to and your role in each of them.
+
+## Organization Data
+
+For each organization, Hive stores the configuration you create in the console or through the API:
+
+- organization, project and target names and settings,
+- [members, roles and invitations](/docs/schema-registry/management/members-roles-permissions),
+- [access tokens](/docs/schema-registry/management/access-tokens) and CDN access tokens,
+- alert channels and integrations, such as Slack, Microsoft Teams, GitHub and webhook URLs,
+- [SCIM provisioning](/docs/schema-registry/management/scim-provisioning) and OIDC configuration.
+
+## Schemas and Schema Checks
+
+Hive is a schema registry, so it stores the schemas you send to it:
+
+- **Published schemas**: the full SDL of every version you publish, with the service name and URL
+  for each subgraph, any [metadata](/docs/api-reference/cli) you attach, and the composed supergraph
+  and [contracts](/docs/schema-registry/contracts). The schema history is kept for as long as the
+  target exists.
+- **Schema checks**: the SDL you checked, the changes and errors Hive detected, and the approval
+  state of breaking changes.
+- **Author and commit**: the `--author` and `--commit` values passed to the
+  [Hive CLI](/docs/api-reference/cli), or detected from your Git or CI environment. When you use
+  the `--github` flag, Hive also stores the repository the check belongs to.
+
+## Usage Data
+
+When you set up [usage reporting](/docs/schema-registry/usage-reporting), your gateway or server
+sends reports in the [usage report format](/docs/api-reference/usage-reports). Hive stores:
+
+- the **operation document** (the query text) and the **operation name** and type,
+- the **schema coordinates** used by the operation, such as `Query.user` or `User.id`,
+- the **client name and version**, if your gateway reports them,
+- the **timestamp**, the **duration**, whether the operation succeeded, and the number of errors,
+- for gateways that report it: subgraph requests, their durations and HTTP status codes, and the
+  schema coordinate and error code of each tracked error,
+- the **persisted document hash**, if the operation used a persisted document.
+
+Hive does **not** receive variable values or response data. With
+[`processVariables`](/docs/api-reference/client#processvariables) enabled, the client inspects the
+variables locally to report more precise schema coordinates, but it still does not send the
+variable values.
+
+{/* TODO: confirm whether the client strips inline literal argument values from operation
+documents before sending them. If it does, say so here; if not, recommend using variables for
+sensitive values. */}
+
+Usage data is kept for the usage retention period of your plan; see
+[Pricing](/graphql/hive/pricing).
+
+## App Deployments
+
+When you create an [app deployment](/docs/schema-registry/app-deployments), Hive stores the
+persisted documents (operation documents and their hashes) you upload, so it can serve them from
+the CDN and use them in schema checks.
+
+## Metric Alerts
+
+For [metric alerts](/docs/schema-registry/metric-alerts), Hive stores the alert rules you configure
+and their activity history. Activity history is kept for 7 days on the Hobby and Pro plans and for
+30 days on the Enterprise plan.
+
+## Audit Logs
+
+Every organization has an [audit log](/docs/schema-registry/management/audit-logs) that records the actions
+taken in it. Each event includes the actor, the action, the affected
+resource and the **IP address** of the client that caused the event. Audit log events are kept for
+one year.
+
+## Where Data Is Stored
+
+Hive Cloud stores data with the following providers:
+
+| Provider                                                     | Used for                                                                                                                                  |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| [Azure Database for PostgreSQL](https://azure.microsoft.com/products/postgresql) | Account and organization data, schemas, schema checks and app deployments                                                                 |
+| [ClickHouse Cloud](https://clickhouse.com/cloud)             | Usage data                                                                                                                                |
+| [Cloudflare R2](https://www.cloudflare.com/developer-platform/products/r2/) | Artifacts served by the [Hive CDN](/docs/schema-registry/high-availability-cdn), such as schemas, supergraphs and persisted documents     |
+| [AWS S3](https://aws.amazon.com/s3/)                         | A copy of the CDN artifacts for the [fallback CDN](/docs/schema-registry/high-availability-resilience) on AWS                             |
+
+Outgoing requests from Hive, such as webhooks, are sent from Cloudflare's network. See
+[Outgoing Requests and IP Allowlisting](/docs/schema-registry/outgoing-requests).
+
+## Deleting Data
+
+Deleting a target, project or organization deletes the schemas, checks, usage data and settings
+that belong to it. To delete your account or to ask about your personal data, contact us through
+the [Privacy Policy](/graphql/hive/privacy-policy.pdf) contact details.
