@@ -1,0 +1,132 @@
+---
+title: State of GraphQL Gateways in 2027
+tags: [graphql, gateway, benchmark, performance, report, graphql-federation]
+authors: uri
+date: 2027-01-01
+description:
+  Which GraphQL federation gateways are actively developed, how they are licensed, how much of the
+  Federation spec they support, and how to choose one in 2027.
+---
+
+import { Callout } from "@hive/design-system/hive-components/callout";
+
+In 2023 we compared the GraphQL gateways of the time in
+[State of GraphQL Gateways in 2023](/blog/state-of-graphql-gateways-in-2023). Since then, some of
+them were replaced, one went into maintenance mode, and new ones arrived. This post shows where each
+gateway stands at the start of 2027 and how to choose between them.
+
+<Callout type="info">
+  We build two of these gateways, Hive Router and Hive Gateway, so we are not neutral. That is why
+  the results below come from public test suites. You can run them yourself, and every vendor can
+  contribute a fix.
+</Callout>
+
+## The Gateways
+
+These gateways can run a federated graph today:
+
+| Gateway                                                                 | Language   | License             | Latest release                                        |
+| ----------------------------------------------------------------------- | ---------- | ------------------- | ----------------------------------------------------- |
+| [Hive Router](https://github.com/graphql-hive/router)                   | Rust       | MIT                 | 0.7.0, December 2026                                  |
+| [Hive Gateway](https://github.com/graphql-hive/gateway)                 | TypeScript | MIT                 | 3.4.0, December 2026                                  |
+| [Apollo Router](https://github.com/apollographql/router)                | Rust       | Elastic License 2.0 | 2.19.2, December 2026. Version 3 is in preview        |
+| [Apollo Gateway](https://github.com/apollographql/federation)           | TypeScript | Elastic License 2.0 | 2.14.5, November 2026. In maintenance mode            |
+| [Cosmo Router](https://github.com/wundergraph/cosmo)                    | Go         | Apache 2.0          | 0.389.0, December 2026                                |
+| [Hot Chocolate Fusion](https://github.com/ChilliCream/graphql-platform) | C#         | MIT                 | 16.8.3, December 2026                                 |
+| [Mercurius Gateway](https://github.com/mercurius-js/mercurius-gateway)  | JavaScript | MIT                 | 5.3.0, November 2026. Federation v1 only              |
+| [Grafbase Gateway](https://github.com/grafbase/grafbase)                | Rust       | MPL 2.0             | 0.53.5, May 2026. Its users are moving to Hive Router |
+
+The source code of Apollo's gateways is public, but the Elastic License 2.0 is not an open source
+license. It does not allow you to offer the software to others as a managed service, or to remove its
+license checks.
+
+## What Changed Since 2023
+
+**Apollo's JavaScript gateway stopped getting features.** Since Federation 2.15, Apollo writes
+composition and query planning in Rust, in the repository of Apollo Router. The
+[repository of `@apollo/gateway`](https://github.com/apollographql/federation) is in maintenance
+mode and asks its users to migrate. If you still run Apollo Gateway, make a plan for it this year.
+
+**Most of the other gateways have a successor.** WunderGraph now develops Cosmo Router. We split
+GraphQL Mesh [in 2024](/blog/graphql-mesh-v1-hive-gateway-v1): Mesh turns any API into a subgraph,
+and Hive Gateway runs the graph. [Hive Router](/blog/welcome-hive-router), written in Rust, followed
+in 2025, and [Grafbase joined The Guild](/blog/acquired-grafbase) in 2026.
+
+**Support for Federation v2 is normal now.** Of the gateways we tested in 2023, only
+Apollo's and GraphQL Mesh fully supported it. Today, six of the seven gateways in our audit pass more
+than 94% of 210 test cases.
+
+**Federation is on its way to an open standard.** A working group of the GraphQL Foundation writes a
+specification that does not belong to a single vendor. In September 2026 it was renamed from
+Composite Schemas to the
+[GraphQL Federation specification](https://github.com/graphql/graphql-federation-spec). It is still a
+proposal, so you cannot build on it yet, but it is the document to follow.
+
+## How Well Do They Support Federation?
+
+Our [federation audit](/federation-gateway-audit) sends the same queries to every gateway and compares
+the answers with the expected ones. It has 210 cases in 48 groups, such as abstract types, `@requires`
+and `@interfaceObject`. Directives that need a paid plan in Apollo Router, such as `@policy`, are not
+part of it. These are the results of November 2026:
+
+| Gateway                                                                                     | Passed cases | Share |
+| ------------------------------------------------------------------------------------------- | ------------ | ----- |
+| Hive Router                                                                                 | 210 of 210   | 100%  |
+| Hive Gateway with the [Rust query planner](/docs/gateway/other-features/rust-query-planner) | 210 of 210   | 100%  |
+| Hive Gateway with the JavaScript query planner                                              | 208 of 210   | 99.1% |
+| Cosmo Router                                                                                | 208 of 210   | 99.1% |
+| Apollo Router                                                                               | 200 of 210   | 95.2% |
+| Hot Chocolate Fusion                                                                        | 200 of 210   | 95.2% |
+| Apollo Gateway                                                                              | 199 of 210   | 94.8% |
+| Grafbase Gateway                                                                            | 186 of 210   | 88.6% |
+
+Mercurius Gateway is not part of the audit, because it implements Federation v1.
+
+A missing point matters only if you use the feature behind it. Open the
+[full report](https://github.com/graphql-hive/federation-gateway-audit/blob/main/REPORT.md), find the
+failed cases of the gateway you consider, and compare them with the directives in your own schema.
+
+## How Fast Are They?
+
+Performance changes with every release, so we do not copy numbers into this post. The
+[live results](/federation-gateway-performance) show the latest run, and the
+[benchmark repository](https://github.com/graphql-hive/graphql-gateways-benchmark) has the
+configuration of every gateway. When you read the results, look at three things:
+
+- **Requests per second on the same CPUs.** This tells you how many machines you need.
+- **p95 latency with slow subgraphs.** Real subgraphs take time to answer, so this is closer to
+  production than a test where every subgraph answers at once.
+- **Memory under load.** It decides how small your containers can be, and how they behave in a
+  traffic peak.
+
+For many teams, the subgraphs take most of the time and not the gateway. Before you switch for
+performance, [measure how much time your gateway adds](/docs/router/observability/metrics).
+
+## How to Choose
+
+1. **Which license can you accept?** Hive Router, Hive Gateway, Cosmo Router, Hot Chocolate Fusion
+   and Mercurius are open source under MIT or Apache 2.0. Apollo Router is not, and some of its
+   features, such as external coprocessing, need a GraphOS plan.
+2. **Which language do you want to extend it in?** Choose Hive Gateway for TypeScript and Hot
+   Chocolate Fusion for .NET. Hive Router takes plugins in Rust, or coprocessors in any language.
+3. **How easily can you leave?** Hive Router, Hive Gateway, Apollo Router and Apollo Gateway all load
+   the same supergraph file, so you can run two of them next to each other and switch with a load
+   balancer. Cosmo Router and Hot Chocolate Fusion each use a format of their own, so a move in or
+   out also changes your composition step.
+4. **Does it support your schema?** Check the audit for the Federation features that you use.
+5. **Does it hold up with your traffic?** Replay production queries against the gateway in staging
+   and compare latency, memory and responses. No public benchmark can replace this.
+
+If you come from Apollo, we wrote down what maps to what for
+[Apollo Router](/docs/use-cases/apollo-router) and [Apollo Gateway](/docs/use-cases/apollo-gateway).
+
+## What to Watch in 2027
+
+- **Apollo Router 3.** It is in preview and has an optional new query planner, which limits the time
+  that planning can take. With that planner, its development version passes 204 of 210 audit cases,
+  compared with 200 for version 2.
+- **The GraphQL Federation specification.** Once it is stable, moving between gateways should get
+  easier for everyone.
+
+Did we get something wrong, or did we miss a gateway? Please
+[open an issue](https://github.com/the-guild-org/website/issues/new) and we will correct this post.
