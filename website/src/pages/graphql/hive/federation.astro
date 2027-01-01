@@ -68,7 +68,7 @@ const faqs: [string, string[]][] = [
     'Why are my federated queries slow?',
     [
       'Usually because of the query plan, not the router. When a field needs data from another subgraph, its request has to wait for the one before it, so a query takes as long as its slowest chain of requests. A <a class="hive-focus underline underline-offset-2" href="/graphql/hive/docs/router/observability/tracing">distributed trace</a> or the <a class="hive-focus underline underline-offset-2" href="/graphql/hive/docs/router/configuration/query_planner">query plan</a> shows that chain.',
-      'Then fix the step that costs the most. Load entities in batches instead of one at a time in <code class="font-mono text-green-1000">__resolveReference</code>. Use <code class="font-mono text-green-1000">@shareable</code> or <code class="font-mono text-green-1000">@provides</code> so that one subgraph can answer more of the query. Raise the <a class="hive-focus underline underline-offset-2" href="/graphql/hive/docs/router/guides/performance-tuning">connection limit</a> if requests wait for a free slot.',
+      'Then fix the step that costs the most. Load entities in batches instead of one at a time in <code class="font-mono text-green-1000">__resolveReference</code>. Use <code class="font-mono text-green-1000">@shareable</code> or <code class="font-mono text-green-1000">@provides</code> so that one subgraph can answer more of the query. If requests wait for a free connection while the subgraph still has capacity to spare, raise the <a class="hive-focus underline underline-offset-2" href="/graphql/hive/docs/router/guides/performance-tuning">connection limit</a> step by step.',
     ],
   ],
   [
