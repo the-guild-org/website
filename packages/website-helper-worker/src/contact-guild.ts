@@ -15,12 +15,19 @@ export async function handleContactUs(options: {
     email?: unknown;
     name?: unknown;
     notes?: unknown;
+    heardFrom?: unknown;
     turnstileToken?: unknown;
   } | null;
 
   const email = typeof body?.email === 'string' ? body.email.trim() : '';
   const name = typeof body?.name === 'string' ? body.name.trim() : '';
   const notes = typeof body?.notes === 'string' ? body.notes : '';
+  // Optional free text. Kept to one short line, because it becomes a line of
+  // the email and a value in Crisp.
+  const heardFrom =
+    typeof body?.heardFrom === 'string'
+      ? body.heardFrom.replace(/\s+/g, ' ').trim().slice(0, 200)
+      : '';
   const turnstileToken = typeof body?.turnstileToken === 'string' ? body.turnstileToken : '';
 
   if (!email || !name) {
@@ -50,7 +57,12 @@ export async function handleContactUs(options: {
     'contact@the-guild.dev',
     'contact@the-guild.dev',
     `Contact Us Form Submission - The Guild (${email})`,
-    [`Name: ${name}`, `Email: ${email}`, `Notes: ${notes}`].join('\n'),
+    [
+      `Name: ${name}`,
+      `Email: ${email}`,
+      ...(heardFrom ? [`Heard about us from: ${heardFrom}`] : []),
+      `Notes: ${notes}`,
+    ].join('\n'),
     createMimeMessage().setSender(email),
   );
 
@@ -69,6 +81,7 @@ export async function handleContactUs(options: {
     text: 'contact:website',
     data: {
       Details: `Contacted us through our website`,
+      ...(heardFrom && { 'Heard about us from': heardFrom }),
     },
     color: 'grey',
   });

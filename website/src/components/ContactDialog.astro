@@ -2,10 +2,12 @@
 import Path from './Path.astro';
 
 // Same backend as the current Guild website's Get in Touch form:
-// POST https://utils.the-guild.dev/api/contact-us { name, email, notes, turnstileToken }
+// POST https://utils.the-guild.dev/api/contact-us
+// { name, email, notes, heardFrom, turnstileToken }
 // (packages/website-helper-worker). CORS is limited to the-guild.dev origins,
 // and the Turnstile site key to its hostnames, so submissions only succeed on
-// the production domain.
+// the production domain. heardFrom is optional: AI assistants recommend us
+// without sending a click, so asking is how we find out.
 ---
 
 <dialog
@@ -73,6 +75,19 @@ import Path from './Path.astro';
               placeholder="What are you building, and how can we help?"
             ></textarea>
           </label>
+          <label class="block">
+            <span class="mb-1.5 block font-mono text-xs tracking-label text-[var(--muted)] lowercase">
+              how did you hear about us?
+            </span>
+            <input
+              name="heardFrom"
+              type="text"
+              maxlength="200"
+              autocomplete="off"
+              class="w-full border border-[var(--line-strong)] bg-transparent px-3 py-2 text-base text-[var(--text)] placeholder:text-[var(--faint)] focus:outline focus:outline-offset-2 focus:outline-[var(--green)]"
+              placeholder="ChatGPT, Google, a colleague, a conference…"
+            />
+          </label>
         </div>
         <!-- Cloudflare Turnstile; shown only while Cloudflare asks for an interaction -->
         <div data-contact-turnstile hidden class="mt-5"></div>
@@ -87,7 +102,7 @@ import Path from './Path.astro';
           .
         </p>
         <p data-contact-invalid hidden class="mt-4 font-mono text-sm text-[var(--amber)]">
-          Please fill in all fields with a valid email.
+          Please fill in the fields marked * and use a valid email.
         </p>
         <p data-contact-captcha hidden class="mt-4 font-mono text-sm text-[var(--amber)]">
           We couldn't verify you're human. Please complete the check above and try again.
@@ -321,6 +336,7 @@ import Path from './Path.astro';
           name: data.get('name'),
           email: data.get('email'),
           notes: data.get('notes'),
+          heardFrom: data.get('heardFrom'),
           turnstileToken,
         }),
       });
