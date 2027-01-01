@@ -31,9 +31,16 @@ const faqs: [string, string[]][] = [
     ],
   ],
   [
+    'When should you use GraphQL federation, and when is it overkill?',
+    [
+      'Federation pays off when several teams own different parts of one API and need to ship on their own schedule, or when the data a client wants in one request already lives in separate services.',
+      'It is overkill for one team with one service. You would add a router to run, a composition check in CI and network calls between services, without separate teams that benefit from the split. Keep one GraphQL server and separate its domains in code, for example with <a class="hive-focus underline underline-offset-2" href="https://the-guild.dev/graphql/modules">GraphQL Modules</a>. You can still move later, because an existing GraphQL API works as the first subgraph.',
+    ],
+  ],
+  [
     'Which companies use GraphQL Federation in production?',
     [
-      'Many industry leaders successfully use GraphQL federation at scale. Notable examples include <a class="hive-focus underline underline-offset-2" href="https://netflixtechblog.com/how-netflix-scales-its-api-with-graphql-federation-part-1-ae3557c187e2" target="_blank" rel="noreferrer" title="How Netflix Scales its API with GraphQL Federation"><strong class="text-green-1000">Netlifx</strong></a>, <a class="hive-focus underline underline-offset-2" href="https://youtu.be/kpeVT7J6Bsw?si=srGWsoxf3kTmneTu&amp;t=79" target="_blank" rel="noreferrer" title="Schema First, Code First, or Both? Adopting Schema First Development - Dan Adajian, Expedia Group"><strong class="text-green-1000">Expedia Group</strong></a>, <a class="hive-focus underline underline-offset-2" href="https://www.apollographql.com/blog/volvo-cars-drives-into-the-future-of-online-car-shopping-with-the-supergraph" target="_blank" rel="noreferrer" title="Volvo drives into the future of online car shopping with the supergraph"><strong class="text-green-1000">Volvo</strong></a>, and <a class="hive-focus underline underline-offset-2" href="https://youtu.be/2KsP_x50tGk?si=mu-MOG-xZQSDNDjh&amp;t=478" target="_blank" rel="noreferrer" title="Deep Learnings Migrating legacy services to Federated GraphQL - Christian Ernst, Booking.com"><strong class="text-green-1000">Booking</strong></a>. These companies prove that Federation works reliably for large-scale production applications.',
+      'Many industry leaders successfully use GraphQL federation at scale. Notable examples include <a class="hive-focus underline underline-offset-2" href="https://netflixtechblog.com/how-netflix-scales-its-api-with-graphql-federation-part-1-ae3557c187e2" target="_blank" rel="noreferrer" title="How Netflix Scales its API with GraphQL Federation"><strong class="text-green-1000">Netflix</strong></a>, <a class="hive-focus underline underline-offset-2" href="https://youtu.be/kpeVT7J6Bsw?si=srGWsoxf3kTmneTu&amp;t=79" target="_blank" rel="noreferrer" title="Schema First, Code First, or Both? Adopting Schema First Development - Dan Adajian, Expedia Group"><strong class="text-green-1000">Expedia Group</strong></a>, <a class="hive-focus underline underline-offset-2" href="https://www.apollographql.com/blog/volvo-cars-drives-into-the-future-of-online-car-shopping-with-the-supergraph" target="_blank" rel="noreferrer" title="Volvo drives into the future of online car shopping with the supergraph"><strong class="text-green-1000">Volvo</strong></a>, and <a class="hive-focus underline underline-offset-2" href="https://youtu.be/2KsP_x50tGk?si=mu-MOG-xZQSDNDjh&amp;t=478" target="_blank" rel="noreferrer" title="Deep Learnings Migrating legacy services to Federated GraphQL - Christian Ernst, Booking.com"><strong class="text-green-1000">Booking</strong></a>. These companies prove that Federation works reliably for large-scale production applications.',
     ],
   ],
   [
@@ -44,10 +51,24 @@ const faqs: [string, string[]][] = [
     ],
   ],
   [
+    'How do you move from REST APIs to GraphQL federation?',
+    [
+      'You do not have to rewrite the REST services. Put a subgraph in front of them: write a small GraphQL server whose resolvers call the REST endpoints, or let <a class="hive-focus underline underline-offset-2" href="https://graphql-mesh.dev/v2/protocols/http-rest" target="_blank" rel="noreferrer">GraphQL Mesh</a> generate a subgraph from an OpenAPI or JSON Schema file.',
+      'Start with one domain that clients already piece together from several endpoints. Give its main types a <code class="font-mono text-green-1000">@key</code>, so that other subgraphs can add fields to them, and move clients over one screen at a time while the REST endpoints keep running.',
+    ],
+  ],
+  [
     'What is the difference between a GraphQL router and a GraphQL gateway?',
     [
       'None in what they do: both are the single entry point that plans each query across your subgraphs and merges the results. "Router" became common when Apollo called its Rust runtime Apollo Router and its JavaScript one Apollo Gateway.',
       'Hive has one of each, both open source and both serving Federation v1 and v2 supergraphs: <a class="hive-focus underline underline-offset-2" href="/graphql/hive/docs/router">Hive Router</a>, written in Rust, and <a class="hive-focus underline underline-offset-2" href="/graphql/hive/docs/gateway">Hive Gateway</a>, written in TypeScript. <a class="hive-focus underline underline-offset-2" href="/graphql/hive/docs#hive-router-or-hive-gateway">Compare them</a>.',
+    ],
+  ],
+  [
+    'Why are my federated queries slow?',
+    [
+      'Usually because of the query plan, not the router. When a field needs data from another subgraph, its request has to wait for the one before it, so a query takes as long as its slowest chain of requests. A <a class="hive-focus underline underline-offset-2" href="/graphql/hive/docs/router/observability/tracing">distributed trace</a> or the <a class="hive-focus underline underline-offset-2" href="/graphql/hive/docs/router/configuration/query_planner">query plan</a> shows that chain.',
+      'Then fix the step that costs the most. Load entities in batches instead of one at a time in <code class="font-mono text-green-1000">__resolveReference</code>. Use <code class="font-mono text-green-1000">@shareable</code> or <code class="font-mono text-green-1000">@provides</code> so that one subgraph can answer more of the query. Raise the <a class="hive-focus underline underline-offset-2" href="/graphql/hive/docs/router/guides/performance-tuning">connection limit</a> if requests wait for a free slot.',
     ],
   ],
   [
