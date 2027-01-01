@@ -94,8 +94,10 @@ and traces to [Datadog](/docs/router/observability/tracing#send-traces-through-n
 ### Logs
 
 Logs need no setup. At the default `info` level, the router writes one JSON line per request with the
-operation name, the client, the subgraphs it called, the number of errors, the duration and the
-`trace_id`. See [logging](/docs/router/observability/logging).
+operation name, the client, the subgraphs it called, the number of errors, the duration and a
+`request_id`. The `trace_id` is there only if the caller sent a `traceparent` header. If it is
+missing, search your traces for the `router.request_id` attribute. See
+[logging](/docs/router/observability/logging).
 
 ### Usage Reporting
 
@@ -109,18 +111,24 @@ operation misbehaves.
 In Prometheus, the dots in metric names become underscores and the unit is added at the end:
 `http.server.request.duration` becomes `http_server_request_duration_seconds`.
 
+Two filters leave out requests that would distort the numbers. `http_request_method!="OPTIONS"` is
+for the preflight requests of browsers, which are fast and never fail. `subgraph_name!=""` is for
+requests to coprocessors, which use the same metric as requests to subgraphs.
+
 **p95 latency for clients**
 
 ```text
-histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket[5m])))
+histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{http_request_method!="OPTIONS"}[5m])))
 ```
+
+With the default buckets, this query never shows more than 10 seconds.
 
 **Share of responses with GraphQL errors**
 
 ```text
 sum(rate(http_server_request_duration_seconds_count{graphql_response_status="error"}[5m]))
 /
-sum(rate(http_server_request_duration_seconds_count[5m]))
+sum(rate(http_server_request_duration_seconds_count{http_request_method!="OPTIONS"}[5m]))
 ```
 
 **GraphQL errors per second, by code**
@@ -132,15 +140,21 @@ sum by (code) (rate(hive_router_graphql_errors_total[5m]))
 **p95 latency per subgraph**
 
 ```text
-histogram_quantile(0.95, sum by (le, subgraph_name) (rate(http_client_request_duration_seconds_bucket[5m])))
+histogram_quantile(0.95, sum by (le, subgraph_name) (rate(http_client_request_duration_seconds_bucket{subgraph_name!=""}[5m])))
 ```
 
 **Share of failed requests per subgraph**
 
 ```text
-sum by (subgraph_name) (rate(http_client_request_duration_seconds_count{graphql_response_status="error"}[5m]))
+sum by (subgraph_name) (rate(http_client_request_duration_seconds_count{subgraph_name!="", graphql_response_status="error"}[5m]))
 /
-sum by (subgraph_name) (rate(http_client_request_duration_seconds_count[5m]))
+sum by (subgraph_name) (rate(http_client_request_duration_seconds_count{subgraph_name!=""}[5m]))
+```
+
+**Requests that time out in the queue, per subgraph**
+
+```text
+sum by (subgraph_name) (rate(hive_router_subgraph_request_slot_wait_duration_seconds_count{result="timeout"}[5m]))
 ```
 
 **Subgraph requests per client request**
@@ -148,7 +162,7 @@ sum by (subgraph_name) (rate(http_client_request_duration_seconds_count[5m]))
 ```text
 sum(rate(http_client_request_duration_seconds_count{subgraph_name!=""}[5m]))
 /
-sum(rate(http_server_request_duration_seconds_count[5m]))
+sum(rate(http_server_request_duration_seconds_count{http_request_method!="OPTIONS"}[5m]))
 ```
 
 Watch the last one after each deploy. If it jumps, a schema change gave common queries a longer query
@@ -156,22 +170,40 @@ plan, or a client started to send a heavier query.
 
 ## Alerts Worth Having
 
-Start with the first two, because they describe what clients notice. The others point to the cause.
+Start with the first three, because they describe what clients notice. The others point to the cause.
 The thresholds are starting points, so adjust them to what is normal for your API.
 
-| Alert                          | Example condition                                                               | What it means                                                               |
-| ------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Too many errors                | Error share above 1% for 5 minutes                                              | Clients get incomplete answers                                              |
-| Slow responses                 | p95 above your target for 10 minutes                                            | Clients wait too long                                                       |
-| One subgraph fails             | Its share of failed requests is above 5% for 5 minutes                          | You know which team to call                                                 |
-| Requests time out in the queue | Any `SUBGRAPH_REQUEST_SLOT_TIMEOUT` error                                       | The subgraph is too slow, or its connection limit is too low                |
-| Supergraph cannot be fetched   | `hive_router_supergraph_poll_total{result="error"}` keeps growing for 10 minutes | The router cannot reach the schema registry and misses schema updates       |
-| Supergraph fails to load       | See the query below                                                             | The router still runs, but on the previous version of your schema           |
-| Router not ready               | `/readiness` returns `503`                                                      | The router has not loaded a supergraph, so it cannot answer GraphQL requests |
+| Alert                          | Example condition                                                                 | What it means                                                                |
+| ------------------------------ | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Router is down                 | `up` is `0` or missing for 2 minutes                                              | Prometheus cannot reach the router, so the alerts below stay quiet           |
+| Too many errors                | Error share above 1% for 5 minutes                                                | Clients get incomplete answers, or send queries that the router rejects      |
+| Slow responses                 | p95 above your target for 10 minutes                                              | Clients wait too long                                                        |
+| One subgraph fails             | Its share of failed requests is above 5% for 5 minutes                            | You know which team to call                                                  |
+| Requests time out in the queue | Any timeout in the last 5 minutes                                                 | The subgraph is too slow, or its connection limit is too low                 |
+| Supergraph cannot be fetched   | No successful poll for 10 minutes, [see below](#the-supergraph-cannot-be-fetched) | The router cannot reach the schema registry and misses schema updates        |
+| Supergraph fails to load       | [See below](#a-supergraph-fails-to-load)                                          | The router still runs, but on the previous version of your schema            |
+| Router not ready               | `/readiness` returns `503`                                                        | The router has not loaded a supergraph, so it cannot answer GraphQL requests |
 
-A supergraph that fails to load is easy to miss. The router keeps serving the previous one and
-`/readiness` stays `200`, so nothing looks broken, but your latest schema change is not live. This
-query finds it:
+### The Supergraph Cannot Be Fetched
+
+Do not wait for poll errors. With Hive Console as the source, the router retries a failed poll up to
+10 times, with longer and longer pauses, and only then counts one error. That usually takes 5 to 15
+minutes. Alert when polls stop succeeding instead:
+
+```text
+sum by (instance) (
+  increase(hive_router_supergraph_poll_total{result=~"updated|not_modified"}[10m])
+) == 0
+```
+
+Use this alert only if the router polls its source. With Hive Console it always does. A supergraph
+file without a [`poll_interval`](/docs/router/configuration/supergraph#filesystem) is loaded once, so
+the alert would never stop.
+
+### A Supergraph Fails to Load
+
+This is easy to miss. The router keeps serving the previous supergraph and `/readiness` stays `200`,
+so nothing looks broken, but your latest schema change is not live. This query finds it:
 
 ```text
 increase(hive_router_supergraph_process_duration_seconds_count{status="error"}[15m]) > 0
@@ -186,6 +218,15 @@ or
 The part after `or` is for the first failure since the router started. Prometheus has no earlier
 value to compare it with, so `increase()` alone does not see it.
 
+The router tries each version of the supergraph only once, so this alert stops after 15 minutes even
+if the old schema is still live. The problem is solved when the same metric goes up with
+`status="ok"`.
+
+<Callout type="warning">
+  While one of these two alerts is active, do not restart, redeploy or scale up the router. A running
+  instance still has the previous supergraph. A new one starts without it and cannot answer requests.
+</Callout>
+
 <Callout type="info">
   If you send usage reports to Hive Console, [metric alerts](/docs/schema-registry/metric-alerts)
   cover error rate, latency and traffic without Prometheus. They notify Slack, Microsoft Teams or a
@@ -196,7 +237,8 @@ value to compare it with, so `increase()` alone does not see it.
 
 1. **Is it the router or a subgraph?** Compare `hive.router.request.overhead.duration` with
    `hive.router.request.external_wait.duration`. The second one is the time spent waiting for
-   subgraphs and coprocessors.
+   subgraphs and coprocessors. For mutations, time in the queue counts as router overhead, so do
+   step 5 before you blame the router.
 2. **Which subgraph is it?** Look at p95 per subgraph. If every subgraph is fast and the query is
    still slow, its subgraph requests probably run one after another.
 3. **Open a trace of the slow operation.** Each subgraph request is a `graphql.subgraph.operation`
@@ -221,8 +263,11 @@ value to compare it with, so `increase()` alone does not see it.
 1. **Look at the codes.** Codes that start with `SUBGRAPH_` or `SUBREQUEST_`, such as
    `SUBGRAPH_REQUEST_TIMEOUT`, mean that the router did not get a valid answer from a subgraph.
    `GRAPHQL_VALIDATION_FAILED` means that a client sent a query that does not match your schema.
-2. **Open a failed trace.** Every error is an event on the `graphql.operation` span, with the
-   subgraph in `hive.error.subgraph_name` and the field in `hive.error.path`.
+2. **Open a failed trace.** Errors from running the query are events on the `graphql.operation` span,
+   with the subgraph in `hive.error.subgraph_name`. The field is in `hive.error.path`, or in
+   `hive.error.affected_path` if the subgraph gave no valid answer. A query that the router rejects
+   before it runs, for example with `GRAPHQL_VALIDATION_FAILED`, has no such events. Its code is in
+   the access log, in `error_code`.
 3. **Use the message from your telemetry, not from the response.** Hive Router
    [masks the messages of subgraph errors](/docs/router/security/error-masking) by default, so clients
    see `Unexpected error`. Your telemetry keeps the original message.
@@ -230,9 +275,11 @@ value to compare it with, so `increase()` alone does not see it.
 
 ## Common Mistakes
 
-- **Too many values in one label.** Clients choose operation names, so a public API can create an
-  unlimited number of time series. If you do not use
-  [persisted documents](/docs/router/security/persisted-documents), turn that label off:
+- **Too many values in one label.** Clients choose operation names, so a public API can create
+  thousands of time series. After 2,000 combinations of labels per metric, the router merges all new
+  ones into one series with the label `otel_metric_overflow`, and your error alert no longer sees
+  them. If you do not use [persisted documents](/docs/router/security/persisted-documents), turn the
+  label off on every metric that has it:
 
   ```yaml title="router.config.yaml"
   telemetry:
@@ -242,7 +289,22 @@ value to compare it with, so `increase()` alone does not see it.
           http.server.request.duration:
             attributes:
               graphql.operation.name: false
+          http.server.request.body.size:
+            attributes:
+              graphql.operation.name: false
+          http.server.response.body.size:
+            attributes:
+              graphql.operation.name: false
+          hive.router.request.overhead.duration:
+            attributes:
+              graphql.operation.name: false
+          hive.router.request.external_wait.duration:
+            attributes:
+              graphql.operation.name: false
   ```
+
+  With [demand control](/docs/router/security/demand-control), do the same for its three
+  `hive.router.demand_control.cost` metrics.
 
 - **`/health` as a readiness check.** It only says that the HTTP server is up. Use
   [`/readiness`](/docs/router/observability/probes) to decide whether an instance can get traffic.
@@ -298,5 +360,5 @@ while you keep your current router.
 ### Who should get the alerts?
 
 Alerts about the whole API go to the team that runs the router. Alerts about one subgraph go to the
-team that owns it. The `subgraph.name` label is on every subgraph metric, so you can route alerts by
-it.
+team that owns it. The `subgraph.name` label is on the metrics for subgraph requests and their queue,
+so you can route these alerts by it.
