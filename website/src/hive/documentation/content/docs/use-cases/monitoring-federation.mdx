@@ -157,8 +157,8 @@ sum by (subgraph_name) (rate(http_client_request_duration_seconds_count{subgraph
 sum by (subgraph_name) (rate(hive_router_subgraph_request_slot_wait_duration_seconds_count{result="timeout"}[5m]))
 ```
 
-This query misses the first timeout after a router starts. The counter only appears with that
-timeout, so Prometheus has no earlier value to compare it with. It counts every later one.
+This query misses the first timeouts after a router starts. The counter appears only once there has
+been a timeout, and Prometheus does not count the value that it reads first.
 
 **Subgraph requests per client request**
 
