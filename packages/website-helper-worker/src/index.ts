@@ -54,6 +54,7 @@ export default {
           body,
           crisp,
           turnstileSecret: env.TURNSTILE_SECRET_KEY,
+          reportError: error => sentry.captureException(error),
         });
       }
 

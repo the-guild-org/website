@@ -10,6 +10,7 @@ export async function handleContactUs(options: {
   body: unknown;
   crisp: CrispClient;
   turnstileSecret: string;
+  reportError: (error: unknown) => void;
 }) {
   const body = options.body as {
     email?: unknown;
@@ -26,7 +27,7 @@ export async function handleContactUs(options: {
   // the email and a value in Crisp.
   const heardFrom =
     typeof body?.heardFrom === 'string'
-      ? body.heardFrom.replace(/\s+/g, ' ').trim().slice(0, 200)
+      ? truncate(body.heardFrom.replace(/\s+/g, ' ').trim(), 200)
       : '';
   const turnstileToken = typeof body?.turnstileToken === 'string' ? body.turnstileToken : '';
 
@@ -66,25 +67,45 @@ export async function handleContactUs(options: {
     createMimeMessage().setSender(email),
   );
 
-  let crispUser = await options.crisp.getCrispUser(email);
+  // The email is out, so the message has arrived. A Crisp failure is reported, but must not
+  // reach the visitor as an error: they would send the same message again.
+  try {
+    await addContactToCrisp(options.crisp, { email, name, heardFrom });
+  } catch (error) {
+    options.reportError(error);
+  }
+
+  return jsonResponse({ success: true }, 200, options.request.headers);
+}
+
+async function addContactToCrisp(
+  crisp: CrispClient,
+  contact: { email: string; name: string; heardFrom: string },
+) {
+  let crispUser = await crisp.getCrispUser(contact.email);
 
   if (!crispUser) {
-    crispUser = await options.crisp.addNewCrispUser({
-      email,
+    crispUser = await crisp.addNewCrispUser({
+      email: contact.email,
       person: {
-        nickname: name,
+        nickname: contact.name,
       },
     });
   }
 
-  await options.crisp.addCrispUserEvent(crispUser.people_id, {
+  await crisp.addCrispUserEvent(crispUser.people_id, {
     text: 'contact:website',
     data: {
       Details: `Contacted us through our website`,
-      ...(heardFrom && { 'Heard about us from': heardFrom }),
+      // Crisp allows only letters, digits, "_" and "-" in a key, and 120 characters in a value.
+      // The email has the whole answer.
+      ...(contact.heardFrom && { heard_about_us_from: truncate(contact.heardFrom, 120) }),
     },
     color: 'grey',
   });
+}
 
-  return jsonResponse({ success: true }, 200, options.request.headers);
+/** Cuts the text to `length` characters. Drops half an emoji at the cut, which is not valid text. */
+function truncate(text: string, length: number) {
+  return text.slice(0, length).replace(/[\uD800-\uDBFF]$/, '');
 }
