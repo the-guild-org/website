@@ -1,0 +1,276 @@
+---
+title: Production Deployment
+---
+
+import { Callout } from "@hive/design-system/hive-components/callout";
+import { Step, Steps } from "#mdx-shims/steps";
+
+The [community Docker Compose stack](/docs/schema-registry/self-hosting/get-started) is built for
+evaluation. Its defaults allow anyone who can reach the instance to create an account, they don't
+require email verification, and they send email through `sendmail`. This guide covers the settings
+and the order of steps for running Hive Console in production, with access limited to people your
+identity provider manages.
+
+The recommended setup:
+
+- Users sign in through your organization's OIDC provider (Okta, Microsoft Entra ID, or similar)
+- SCIM provisions and deprovisions users and syncs their group memberships and permissions
+- Email and password sign-up is disabled
+- Email verification is required for every account outside your verified domains
+- Public social login (GitHub, Google) is disabled unless you need it
+
+<Callout>
+  The settings in this guide require Hive Console `15.10.0` or later. Check the
+  [self-hosting changelog](/docs/schema-registry/self-hosting/changelog) before
+  upgrading an existing installation.
+</Callout>
+
+## Recommended Configuration
+
+Most authentication settings must be set on both the `server` and the `app` service. If the two
+services disagree, the web app can show sign-up or verification flows that the API then rejects.
+
+| Variable                           | Service           | Recommended | Purpose                                                                         |
+| ---------------------------------- | ----------------- | ----------- | ------------------------------------------------------------------------------- |
+| `AUTH_REQUIRE_EMAIL_VERIFICATION`  | `server`, `app`   | `1`         | Users must verify their email address before they can use Hive Console          |
+| `AUTH_EMAIL_PASSWORD_REGISTRATION` | `server`, `app`   | `0`         | Disables sign-up with email and password. Existing accounts can still sign in   |
+| `AUTH_ORGANIZATION_OIDC`           | `server`, `app`   | `1`         | Allows connecting an organization to an OIDC provider                           |
+| `AUTH_ORGANIZATION_SCIM`           | `server`          | `1`         | Enables SCIM user and group provisioning for organizations with an OIDC provider |
+| `AUTH_GITHUB`, `AUTH_GOOGLE`       | `server`, `app`   | unset       | Public social login. Anyone with a GitHub or Google account could sign up        |
+| `SUPERTOKENS_RATE_LIMIT`           | `server`          | `1`         | Rate limits authentication requests (default `1`; do not disable)               |
+| `CLIENT_IP_HEADER_NAME`            | `server`          | see below   | The header your reverse proxy sets with the client IP address                   |
+| `EMAIL_PROVIDER`                   | `workflows`       | `smtp`      | Delivers verification, invitation, and password-reset emails                   |
+
+<Callout type="warning">
+  `AUTH_EMAIL_PASSWORD_REGISTRATION=0` only disables sign-up with email and
+  password. If `AUTH_GITHUB` or `AUTH_GOOGLE` is enabled, anyone with a GitHub or
+  Google account can still create a Hive Console account. Leave them unset
+  unless you want that.
+</Callout>
+
+## Deployment Order
+
+The organization owner has to sign in with email and password, and SCIM can lock users out if you
+enable it before it's tested. Bring the instance up in this order to keep admin access the whole
+time.
+
+<Steps>
+<Step>
+### Configure Email Delivery
+
+With `AUTH_REQUIRE_EMAIL_VERIFICATION=1`, users can't continue until they click the link in the
+verification email. Configure a working email provider on the `workflows` service **before** you
+require verification. Otherwise nobody, the first admin included, can finish signing up.
+
+```bash
+EMAIL_FROM=hive@example.com
+EMAIL_PROVIDER=smtp
+EMAIL_PROVIDER_SMTP_PROTOCOL=smtps
+EMAIL_PROVIDER_SMTP_HOST=smtp.example.com
+EMAIL_PROVIDER_SMTP_PORT=465
+EMAIL_PROVIDER_SMTP_AUTH_USERNAME=hive
+EMAIL_PROVIDER_SMTP_AUTH_PASSWORD=<secret>
+```
+
+Postmark is also supported with `EMAIL_PROVIDER=postmark`, `EMAIL_PROVIDER_POSTMARK_TOKEN`, and
+`EMAIL_PROVIDER_POSTMARK_MESSAGE_STREAM`. See the
+[`workflows` README](https://github.com/graphql-hive/console/tree/main/packages/services/workflows/README.md)
+for all options.
+
+The links in these emails use `WEB_APP_URL`, so set it to the public HTTPS URL of the web app.
+
+</Step>
+
+<Step>
+### Deploy with Email Verification Required
+
+Deploy with email verification and organization OIDC enabled. Keep email and password registration
+enabled for now so you can create the owner account:
+
+```bash
+# server and app
+AUTH_REQUIRE_EMAIL_VERIFICATION=1
+AUTH_ORGANIZATION_OIDC=1
+AUTH_EMAIL_PASSWORD_REGISTRATION=1
+
+# server only
+AUTH_ORGANIZATION_SCIM=1
+```
+
+Until registration is disabled, anyone who can reach the instance can sign up. Do this step before
+exposing the instance publicly, for example behind a VPN or an IP allowlist.
+
+</Step>
+
+<Step>
+### Create the Owner Account and Organization
+
+Sign up with email and password, verify the email address, and create your organization. This
+account becomes the organization owner.
+
+Organization owners sign in with email and password, so create the owner account before you
+disable registration. Store its credentials somewhere safe; this account is how you recover access
+if the OIDC provider is misconfigured or unavailable.
+
+</Step>
+
+<Step>
+### Connect the OIDC Provider
+
+Follow the [OIDC provider guide](/docs/schema-registry/management/sso-oidc-provider) to connect
+your identity provider to the organization, and register and verify the email domains your users
+sign in with.
+
+Domain verification matters with `AUTH_REQUIRE_EMAIL_VERIFICATION=1`: users who sign in through
+OIDC with an email address on a verified domain don't need to verify their email again. Users with
+an address on any other domain do.
+
+</Step>
+
+<Step>
+### Configure SCIM Provisioning
+
+Follow the [SCIM provisioning guide](/docs/schema-registry/management/scim-provisioning) to create a
+provisioning token, connect your identity provider, and map groups to Hive roles.
+
+For a self-hosted instance, the SCIM base URL is the public GraphQL origin (`GRAPHQL_PUBLIC_ORIGIN`)
+followed by `/scim/v2/`, for example:
+
+```text
+https://hive-api.example.com/scim/v2/
+```
+
+The identity provider must be able to reach this URL. If the instance is only reachable from your
+internal network, allow your identity provider's provisioning service through, or use an
+on-premises provisioning agent.
+
+Once provisioning works and the group mappings are in place, set **User Provisioning** to **Managed
+via SCIM** in the organization's OIDC settings. From then on, only active, SCIM-provisioned users
+can sign in through OIDC, and deactivating a user in the identity provider revokes their access.
+
+</Step>
+
+<Step>
+### Disable Email and Password Registration
+
+Set `AUTH_EMAIL_PASSWORD_REGISTRATION=0` on **both** the `server` and the `app` service, and
+redeploy:
+
+```bash
+# server and app
+AUTH_EMAIL_PASSWORD_REGISTRATION=0
+```
+
+The `server` rejects new email and password sign-ups, and the web app hides the sign-up form. If
+GitHub, Google, and Okta login are disabled as well, the **Sign up** link is hidden too. OIDC users
+get their account the first time they sign in. Existing email and password accounts, including the
+owner account, can still sign in.
+
+</Step>
+</Steps>
+
+## Docker Compose Override
+
+The community Compose file hardcodes `AUTH_REQUIRE_EMAIL_VERIFICATION: '0'` and `EMAIL_PROVIDER:
+sendmail`, and doesn't set `AUTH_ORGANIZATION_SCIM`. If you build on it, don't edit the file you
+downloaded. Put your changes in an override file, so you can replace the community file with the
+one from the next release when you upgrade:
+
+```yaml title="docker-compose.production.yml"
+services:
+  server:
+    environment:
+      AUTH_REQUIRE_EMAIL_VERIFICATION: '1'
+      AUTH_EMAIL_PASSWORD_REGISTRATION: '${AUTH_EMAIL_PASSWORD_REGISTRATION:-1}'
+      AUTH_ORGANIZATION_OIDC: '1'
+      AUTH_ORGANIZATION_SCIM: '1'
+      CLIENT_IP_HEADER_NAME: '${CLIENT_IP_HEADER_NAME:-}'
+
+  app:
+    environment:
+      AUTH_REQUIRE_EMAIL_VERIFICATION: '1'
+      AUTH_EMAIL_PASSWORD_REGISTRATION: '${AUTH_EMAIL_PASSWORD_REGISTRATION:-1}'
+      AUTH_ORGANIZATION_OIDC: '1'
+
+  workflows:
+    environment:
+      EMAIL_FROM: '${EMAIL_FROM}'
+      EMAIL_PROVIDER: smtp
+      EMAIL_PROVIDER_SMTP_PROTOCOL: smtps
+      EMAIL_PROVIDER_SMTP_HOST: '${EMAIL_PROVIDER_SMTP_HOST}'
+      EMAIL_PROVIDER_SMTP_PORT: '${EMAIL_PROVIDER_SMTP_PORT:-465}'
+      EMAIL_PROVIDER_SMTP_AUTH_USERNAME: '${EMAIL_PROVIDER_SMTP_AUTH_USERNAME}'
+      EMAIL_PROVIDER_SMTP_AUTH_PASSWORD: '${EMAIL_PROVIDER_SMTP_AUTH_PASSWORD}'
+```
+
+```bash
+docker compose \
+  -f docker-compose.community.yml \
+  -f docker-compose.production.yml \
+  up -d --wait
+```
+
+After you have created the owner account and set up SCIM, export
+`AUTH_EMAIL_PASSWORD_REGISTRATION=0` and run the same command again.
+
+You also need to override the public URLs. The community file defaults `GRAPHQL_PUBLIC_ORIGIN`,
+`GRAPHQL_PUBLIC_ENDPOINT`, and `GRAPHQL_PUBLIC_SUBSCRIPTION_ENDPOINT` to `localhost`. See
+[Production Considerations](/docs/schema-registry/self-hosting/get-started#production-considerations).
+
+## Superadmins
+
+Superadmins can access organizations they aren't a member of, which is useful for a platform team
+that supports many internal organizations. To make the active SCIM-provisioned users of one
+organization superadmins, set on the `server` service:
+
+```bash
+# UUID of the organization whose SCIM-provisioned users become superadmins
+SUPERADMIN_ORGANIZATION_ID=00000000-0000-0000-0000-000000000000
+# Actions superadmins are granted in other organizations (default: *:describe)
+SUPERADMIN_FOREIGN_ORGANIZATION_ACTIONS=*:describe
+```
+
+Keep `SUPERADMIN_FOREIGN_ORGANIZATION_ACTIONS` as narrow as possible. The default `*:describe`
+grants read access only.
+
+## Network and Rate Limiting
+
+- **Serve everything over HTTPS.** Put a reverse proxy or load balancer in front of the `app`,
+  `server`, and `usage` services, and set every public URL variable to its `https://` URL.
+- **Set the client IP header.** Behind a proxy, every request appears to come from the proxy's
+  address, so all users share one rate limit and audit logs record the wrong IP. Set
+  `CLIENT_IP_HEADER_NAME` to the header your proxy sets, for example `x-real-ip`, or
+  `cf-connecting-ip` for Cloudflare. Only set it if the proxy always **overwrites** this header;
+  otherwise clients can spoof their IP address and get around the rate limit.
+- **Keep internal services private.** Only `app`, `server`, and `usage` need to be public.
+  PostgreSQL, ClickHouse, Redis, Kafka, the S3 storage, and the `schema`, `policy`, and `workflows`
+  services must not be reachable from the internet.
+- **Use TLS to your data stores.** Set `POSTGRES_SSL=1` and `REDIS_TLS_ENABLED=1` where your
+  managed services support them, and use `CLICKHOUSE_PROTOCOL=https`.
+
+## Secrets
+
+- Generate `ENCRYPTION_SECRET`, `SUPERTOKENS_ACCESS_TOKEN_KEY`, `SUPERTOKENS_REFRESH_TOKEN_KEY`, and
+  `CDN_AUTH_PRIVATE_KEY` once, as described in
+  [Get Started](/docs/schema-registry/self-hosting/get-started#2-generate-local-secrets), and keep
+  them in a secret manager.
+- Keep these values the same across upgrades and redeploys. Changing `ENCRYPTION_SECRET` makes
+  stored secrets, such as OIDC client secrets and integration tokens, unreadable. Changing the
+  session keys signs out every user.
+- Give the SCIM provisioning token only the `scim:provision` permission and an expiration date, and
+  rotate it before it expires.
+
+## Production Checklist
+
+- [ ] Email provider configured on `workflows` and verified to deliver
+- [ ] `AUTH_REQUIRE_EMAIL_VERIFICATION=1` on `server` and `app`
+- [ ] Owner account created; its credentials stored safely
+- [ ] OIDC provider connected and email domains verified
+- [ ] `AUTH_ORGANIZATION_SCIM=1` on `server`; SCIM tested; **User Provisioning** set to **Managed
+      via SCIM**
+- [ ] `AUTH_EMAIL_PASSWORD_REGISTRATION=0` on `server` and `app`
+- [ ] `AUTH_GITHUB` and `AUTH_GOOGLE` unset unless you need public social login
+- [ ] HTTPS on all public endpoints; `CLIENT_IP_HEADER_NAME` matches your proxy
+- [ ] Data stores managed, private, encrypted in transit, and backed up, with a tested restore
+- [ ] Monitoring, metrics, and error reporting configured (see
+      [Telemetry](/docs/schema-registry/self-hosting/telemetry))
